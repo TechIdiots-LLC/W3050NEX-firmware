@@ -1,0 +1,43 @@
+# This repository is reverse-engineering notes + tooling. It deliberately tracks ONLY
+# original work (docs/ and tools/). It does NOT track Pioneer firmware or anything derived
+# from it — binaries, extracted filesystems, disassembly, extracted scripts, built images.
+# All of that is reproducible from your own CUST_PIO.BIN with the scripts in tools/, and it
+# is Pioneer's content to distribute, not ours. Keep the stock firmware and your builds out
+# of the repo.
+
+# --- Vendor firmware packages and their sidecar/helper files ---
+*.BIN
+*.bin
+*.zip
+CUST_PIO*
+Navi.md5
+md5sum.exe
+CheckMd5.bat
+fw.zip
+
+# --- Built / flashable output ---
+dist/*
+!dist/.gitkeep
+
+# --- Extracted filesystems and squashfs images (regenerate with tools/extract.sh) ---
+extracted/
+*.sqfs
+app_tree/
+app_full/
+
+# --- Binaries derived from Pioneer's libinitial.so (regenerate with tools/patch.sh etc.) ---
+*.so
+
+# --- Disassembly and extracted vendor scripts (regenerate with tools/) ---
+analysis/
+
+# --- Scratch / temp ---
+*.tmp
+*.log
+scratch/
+
+# --- OS / editor cruft ---
+Thumbs.db
+.DS_Store
+*.swp
+desktop.ini

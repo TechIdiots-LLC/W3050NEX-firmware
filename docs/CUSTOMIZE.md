@@ -1,0 +1,80 @@
+# Customizing the startup CAUTION screen
+
+All three edits are to one file, `spapp2:/technbwin/plugins/libinitial.so`, and all are
+reversible. After editing the `.so` you must rebuild the image with `tools/repack.sh`, which
+regenerates every integrity check (see [FINDINGS.md](FINDINGS.md) / [FLASHING.md](FLASHING.md)).
+
+> **Offsets below are for firmware v1.1.08.** They *will* differ on other versions. Re-derive
+> them from your own `libinitial.so` (symbols are present; it is not fully stripped) with
+> `objdump -d`. The function names to look for are listed with each edit.
+
+## The two functions involved
+
+- `initial::InitialWidget::showEvent(QShowEvent*)` — arms the one-shot dismiss timer.
+- `initial::InitialWidget::retranslateUi()` — the **real** text populater. It switches the
+  stacked widget to the caution page, sets the palette/font, then calls the unit's custom
+  `Translator::translate(int)` → `QLabel::setText` for the title and the multi-line warning
+  body, and `cm::TextButton::setText` for the OK button.
+
+Note: the uic-generated `Ui_c20_004_startup_caution::retranslateUi(QWidget*)` only sets
+*designer placeholder* text and is overwritten at runtime by the function above — patching it
+does nothing visible. This cost a flash to discover.
+
+## 1. Timer duration (how long the screen shows)
+
+`showEvent` arms a `QTimer` with `MOVW r1,#7000` (7000 ms) just before `QTimer::start(int)`.
+
+| v1.1.08 file offset | stock bytes | meaning |
+|---|---|---|
+| `0x17e3e` | `41 f6 58 31` | `movw r1, #7000` |
+
+Change the immediate to anything (`0` dismisses on the next event-loop tick — a single-frame
+blink; `300` leaves a brief readable glimpse). Use `tools/patch.sh <ms>`, which encodes the
+Thumb-2 `MOVW` T3 immediate and writes the four bytes. `7000` appears nowhere else in the
+module, so this is the only timer edit.
+
+## 2. Blank the warning text
+
+In `InitialWidget::retranslateUi`, NOP the two `QLabel::setText` calls (title + warning body).
+The labels then come up empty on the page's dark `rgb(7,0,0)` background.
+
+| v1.1.08 file offset | stock call | patch |
+|---|---|---|
+| `0x17442` | `blx QLabel::setText` (title) | `nop.w` = `f3 af 80 00` |
+| `0x1752c` | `blx QLabel::setText` (warning body) | `nop.w` = `f3 af 80 00` |
+
+The `Translator::translate` calls and the `QString` create/destroy around them are left in
+place (harmless), so there is no leak or crash — the text simply never gets set.
+
+## 3. Hide the OK button (fully black page)
+
+Blanking the button's text (`0x175ac`) leaves its grey outline. To remove it entirely, replace
+that `cm::TextButton::setText` call with `QWidget::hide()` — the button pointer is already in
+`r0` at that instruction (`mov r0, r5`).
+
+| v1.1.08 file offset | stock call | patch |
+|---|---|---|
+| `0x175ac` | `blx cm::TextButton::setText` (`0x15050`) | `blx QWidget::hide` (`0x15108`) = `fd f7 ac ed` |
+
+Encoding a `blx` to a different target is address-dependent (Thumb-2 BL/BLX T2). Use
+`tools/thumb_blx.py <src_vaddr> <target_vaddr>` to get the four bytes; it self-validates
+against two real calls in the binary before printing. Find `QWidget::hide`'s PLT address in
+your `.so` with `objdump -d libinitial.so | grep QWidget4hideEv@plt`.
+
+**Trade-off:** hiding the button also removes its tap-to-dismiss (`onCautionOked`), so the
+screen then relies solely on the timer. With a 0 ms timer that is moot (it clears instantly),
+but do not combine "hide the button" with a disabled/removed timer, or the page can never be
+dismissed — and because the USB firmware update is launched from the unit's Settings menu, a
+page that never clears can lock you out of the only menu you'd use to re-flash.
+
+## Rebuild
+
+```
+# edit a copy of libinitial.so (extracted via tools/extract.sh), then:
+tools/repack.sh <stock CUST_PIO.BIN> <edited libinitial.so> <app_tree_dir> dist/build
+```
+
+`repack.sh` rebuilds the squashfs (LZO 32K, within the ~288-byte budget), fixes the 37 chunk
+hashes, the partition-table MD5, the script-uImage CRCs, the GEMINI `MD5SUM`, and generates
+`CUST_PIO.md5`. Validate with the scripts in `tools/`, then copy `dist/build/update/` to a
+FAT32 stick root.

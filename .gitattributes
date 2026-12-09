@@ -1,0 +1,7 @@
+# Normalize line endings. Scripts here run under WSL/Linux (bash + python), so they must
+# stay LF even when checked out on Windows, or they break with "bad interpreter" / syntax errors.
+* text=auto eol=lf
+
+*.sh  text eol=lf
+*.py  text eol=lf
+*.md  text eol=lf
