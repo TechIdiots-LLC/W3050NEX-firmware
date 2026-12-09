@@ -103,3 +103,13 @@ The full teardown and the four failed attempts that uncovered each gate are in
 [`docs/FINDINGS.md`](docs/FINDINGS.md). Before flashing anything, read
 [`docs/FLASHING.md`](docs/FLASHING.md) and [`docs/SAFETY.md`](docs/SAFETY.md), and keep the
 untouched stock 1.1.08 package as a re-flash baseline.
+
+## License
+
+The original work in this repository — the scripts in `tools/` and the documentation in
+`docs/` — is released under the [MIT License](LICENSE).
+
+This project is **not affiliated with or endorsed by Pioneer.** It documents
+reverse-engineering of firmware the device owner already possesses, for interoperability and
+personal customization. No Pioneer firmware, or code derived from it, is included or
+distributed here: the tools operate on a `CUST_PIO.BIN` that you supply yourself.
