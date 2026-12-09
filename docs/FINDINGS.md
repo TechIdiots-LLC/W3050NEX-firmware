@@ -72,6 +72,13 @@ phase `fatload`s it.
   entry MD5 in the GEMINI table (`@0xFA0`), plus (c) regenerate the PC-side
   `Navi.md5` / `CUST_PIO.md5`.
 
+> CORRECTION (see *Hardware test #3/#4*): this early list is incomplete. There are more checks
+> than the verify-script literals — a GEMINI image `MD5SUM` and the script-uImage CRC32s — and
+> `CUST_PIO.md5` is **not** PC-side: the app checks it as a **salted MD5**
+> (`md5("Techwinsz#*0825" + md5(image))`), a weak keyed check (a forgeable MAC, since the salt
+> is hardcoded in the app). So "no cryptographic signature" holds in the strict public-key
+> sense, but the image is authenticated by more than plain integrity.
+
 ### Open risk: runtime secure boot
 
 The updater being MD5-only does **not** guarantee the SoC will *boot* a modified image.
@@ -163,7 +170,8 @@ Fix: after editing literals, recompute data CRC then header CRC (`tools/fix_scri
 now called by `repack.sh`). The GEMINI table md5 field (@0xFA0) is raw container metadata,
 outside any uImage, so editing it broke no CRC. Rebuilt + fully re-validated build md5 =
 `65ed63321e2af41e94cca760e135597d` (both uImages CRC-OK, all 37 spapp2 literals correct,
-table md5 correct, diff vs stock = only the intended regions). Not yet re-flashed.
+table md5 correct, diff vs stock = only the intended regions). Not re-flashed at this stage —
+the next test found a further gate; the eventual working build is under *Hardware test #5*.
 
 Note: because `source` rejected the script up front, the on-device partition md5 verify and
 runtime secure-boot questions have NOT actually been exercised on hardware yet — this build
@@ -232,8 +240,9 @@ Full verification chain (order the device applies, all now satisfied):
   (GEMINI table md5 @0xFA0 is container metadata; spsdk2-internal MD5SUM unchanged)
 
 Rebuilt + fully re-validated build md5 = `6c75f16b33735fe8f053f24c8bd8fdaf` (ALL GATES
-PASS; diff vs stock = only the intended fields). This is the first build that should pass
-`uboot0a`'s GEMINI check and actually flash. Not yet re-flashed as of this writing.
+PASS; diff vs stock = only the intended fields). This was the first build to pass `uboot0a`'s
+GEMINI check — flashing it next (test #4) got past the bootloader stage and exposed one more,
+app-side gate; with that fixed it is the build that finally succeeds under *Hardware test #5*.
 
 ## Hardware test #4 — 2026-12-08 (SAME error; the REAL gate was app-side all along)
 

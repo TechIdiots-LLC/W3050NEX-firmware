@@ -8,8 +8,14 @@ setting. Along the way this repo documents the firmware package format, the upda
 mechanism, and how the device verifies an update — none of which Pioneer publishes.
 
 > ⚠️ **Flashing modified firmware can permanently brick the unit.** Read
-> [`docs/SAFETY.md`](docs/SAFETY.md) before doing anything with a real radio. Nothing
-> here has been flashed to hardware yet.
+> [`docs/SAFETY.md`](docs/SAFETY.md) before doing anything with a real radio. The build
+> described here has been flashed successfully on a DMH-W3050NEX, but a bad *rebuild* can
+> still produce an image the unit rejects or won't boot — keep the untouched stock package
+> on a separate stick, and prove new builds on a spare unit where you can.
+>
+> **Use at your own risk.** Everything here is provided as-is, with no warranty (see
+> [`LICENSE`](LICENSE)). You are solely responsible for what you flash to your own hardware;
+> the authors are not liable for any damage, including a bricked device.
 
 ## Target / known-good facts
 
@@ -20,7 +26,7 @@ mechanism, and how the device verifies an update — none of which Pioneer publi
 | Package | `CUST_PIO.BIN` (157,204,480 bytes) inside the official ZIP |
 | SoC/userland | ARM 32-bit (armhf, Thumb-2), Linux + eCos dual-core; Qt UI |
 | Update path | USB stick (FAT32), `update/` folder at root, radio firmware-update menu |
-| Signed? | **No cryptographic signature.** Integrity = MD5 only (see findings) |
+| Signed? | **No public-key signature.** Mostly MD5/CRC32 integrity — but `CUST_PIO.md5` is a **salted (keyed) MD5**, a weak MAC. Its salt is hardcoded in the app, so it's recoverable, not real signing (see findings) |
 
 ## What's established (see [`docs/FINDINGS.md`](docs/FINDINGS.md))
 
