@@ -51,7 +51,8 @@ mechanism, and how the device verifies an update — none of which Pioneer publi
 tools/      analysis + build scripts (bash; run under WSL Ubuntu)
 analysis/   extracted data: partition table, update scripts, disassembly, verify model
 patches/    original + patched libinitial.so
-docs/       FINDINGS.md (full RE write-up), SAFETY.md (brick risk + flashing)
+docs/       FINDINGS.md (full RE write-up), CUSTOMIZE.md, FLASHING.md,
+            SAFETY.md (brick risk), RECOVERY.md (brick post-mortem + UART console)
 dist/       built/flashable artifacts (git-ignored; not produced yet)
 ```
 
@@ -73,6 +74,19 @@ black screen for a single frame** instead of ~7 seconds — the auto-dismiss tim
 0 ms, the warning text is blanked, and the OK button is hidden. The update flashed normally
 (progress bar → reboot → working UI), which also proves there is **no runtime secure boot**
 on the `spapp2` application partition.
+
+### A later multi-patch build bricked a unit
+
+A separate `combined-v1` build — which stacked driving-restriction and camera patches on top of
+the caution customization — flashed cleanly but **bootloops**. Static RE pinned the cause on the
+`getRestrictionState()→return 0` patch (forcing all driving restrictions off globally, a state
+the app's init path can't tolerate). The unit could **not** be recovered in software: there is no
+automatic recovery trigger, and no public `ISPBOOOT.BIN` exists for this model, so the only
+deterministic path is the on-board **UART console** (located, pinout in `RECOVERY.md`). The owner
+opted for a replacement. See [`docs/RECOVERY.md`](docs/RECOVERY.md) for the post-mortem, the UART
+console pinout, the recovery-options decision tree, and bench-power notes. **Lesson: one patch
+per flash, proven on a mule** — never batch behavioural patches onto a daily driver. The
+caution-only builds (`-0ms-blank2/3`) are unaffected and boot fine.
 
 ### The hard part: five integrity checks
 
