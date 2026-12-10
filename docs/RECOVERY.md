@@ -88,27 +88,42 @@ model-correct image — no gamble, no wrong-model firmware.
 
 ### The header
 
-A cluster of silkscreen-labeled pads near the display-flex connector (right-centre of the
-board). Labels read (two UARTs are broken out):
+A cluster of silkscreen-labeled pads next to the display-flex (FFC) connector, right-of-centre
+on the board. Two UARTs are broken out. The photo below is from the actual unit (rotated so the
+silkscreen reads upright):
+
+![DMH-W3050NEX UART debug header — use S_TX / S_RX / GND for the SoC console](images/uart-header.jpg)
+
+Layout (two columns of pads):
 
 ```
-3V3   GND   M_DAT   M_CLK   M_TX   M_RX   S_TX   S_RX
+ GND  o   o  3V3
+M_DAT o   o
+M_CLK o   o
+ M_TX o   o  S_TX
+ M_RX o   o  S_RX
 ```
 
 - **`S_*` = the System SoC** (Sunplus Gemini) — runs U-Boot + the OS + the app. **This is the
-  console we want.**
+  console we want: `S_TX`, `S_RX`, and a `GND`.**
 - **`M_*` = the MCU** (ST companion: power sequencing, keys). Not the main console.
 - **`3V3`** = 3.3 V rail — **do not connect anything here.**
+- On this board `GND` is the **top-left** pad; `S_TX` / `S_RX` are the **lower two on the
+  right**. Always go by the silkscreen next to each pad, not by position.
 
-> The label text is read straight off the silkscreen (high confidence). The exact hole-to-label
-> mapping and RX/TX direction were **not** confirmed by connection. RX/TX swaps are harmless —
-> if you get no output, swap `S_TX`/`S_RX`. Confirm with a meter: `GND`=0 V, `3V3`=3.3 V,
-> `S_TX` idles ~3.3 V and **flickers at power-on** (that's the boot log).
+> Labels are read straight off the silkscreen (high confidence), but the header was **never
+> exercised by an actual connection** here, so RX/TX direction is unconfirmed. RX/TX swaps are
+> harmless — if you get no output, swap `S_TX`/`S_RX`. Confirm with a meter: `GND`=0 V,
+> `3V3`=3.3 V, `S_TX` idles ~3.3 V and **flickers at power-on** (that's the boot log).
 
 ### Adapter and wiring
 
-- **3.3 V USB-to-TTL adapter** (CP2102 or FT232RL with its jumper set to **3.3 V**). Never 5 V —
-  it can damage the SoC RX pin. `3V3` on the header confirms 3.3 V logic.
+- **3.3 V USB-to-TTL adapter** (CP2102, CP2102N, or FT232RL with its jumper set to **3.3 V**).
+  Never 5 V — it can damage the SoC RX pin. `3V3` on the header confirms 3.3 V logic.
+  **A "3.3 V" power pin does not guarantee 3.3 V *logic*** (some FT232 clones only switch the
+  power pin): before connecting, power the adapter from USB alone and measure its **`TXD`→`GND`
+  at idle = ~3.3 V, not ~5 V**. A plain CP2102 board is 3.3 V logic by design; a selectable-level
+  adapter (e.g. DSD TECH SH-U07A) must have its jumper on **3.3 V**.
 - Phase 1 (capture the log — receive only, safest, two wires):
   - `S_TX` → adapter **RX**
   - `GND` → adapter **GND** (shared ground is mandatory: the unit is powered by the harness,
