@@ -133,3 +133,21 @@ hook; tiles from USB. Device also has `libpng16`/`libjpeg.so.62`/`libz` if we pr
 GPS (`libgpsservice`) and DirectFB compositing are **Phase 2** (DirectFB **1.6.3** confirmed; `.pc` +
 `directfb-config` on device, headers not; `cust/include` holds only Sunplus audio headers).
 **Open decision:** the test map area + on-USB tile layout (e.g. `tiles/{z}/{x}/{y}.png`).
+
+### 2026-12-11 (later still) — Phase 1 host pipeline done (New England → PMTiles)
+- Tile source: user's `tiles.wifidb.net`, style **WDB_OSM** (OSM + GEBCO/AW3D30 terrain shading), **256px**
+  (right for the low-DPI 800×480 screen — 1:1 pixels, ~4× lighter decode than 512px). TileJSON
+  `/styles/256/WDB_OSM.json`: world bounds, z0–20, PNG, ~145 KB/tile (rendered on the fly ~0.76 s each).
+- Built **`tools/build-pmtiles.py`** — generic (tilejson/template + bbox + zoom range → PMTiles v3; disk-cached,
+  parallel, dedups identical tiles). Needs the `pmtiles` pip pkg (WSL venv `/root/pmenv`).
+- Test dataset generated & verified: **New England z5–9, 221 tiles, 23.5 MB** →
+  `Documents/Pioneer-W3050NEX-firmware/map-data/newengland-z5-9.pmtiles` (bbox `-73.8,40.9,-66.8,47.5`). Tiles
+  round-trip and are byte-identical to the server.
+- **PMTiles layout the C reader must handle** (from this file): `tile_type=PNG`, `tile_compression=NONE` (tiles
+  are raw PNG — just decode), `internal_compression=GZIP` (reader must gunzip the directory), root dir @127
+  len 725, **`leaf_directory_length=0`** (all entries fit the root dir → no leaf traversal for this dataset),
+  clustered, `tile_data_offset=1143`.
+- **Next = Phase 1 device reader** (`maptest.c`): minimal PMTiles v3 reader (header + gunzip root dir + Hilbert
+  tile-id lookup + byte-range tile read) + `stb_image` PNG decode + fb0 800×480 BGRA blit + `event3` touch
+  pan/zoom. Validate the reader on the host (x86) against `newengland-z5-9.pmtiles` first, then cross-compile
+  static armhf and run via the gemn_auto hook. Deeper zooms (z10–15) regen later with the same tool.
