@@ -4,4 +4,6 @@ maptest
 maptest_host
 pmt_hosttest
 maptest-kit/maptest
+inprobe
+inprobe-kit/inprobe
 *.o

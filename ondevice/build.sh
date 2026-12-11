@@ -14,7 +14,10 @@ echo "== fbtest (Phase 0 fb/recon probe) =="
 echo "== maptest (Phase 1 raster map) -> maptest-kit/maptest =="
 "$CC" $ARMFLAGS -o maptest-kit/maptest maptest.c -lm
 
-for b in fbtest maptest-kit/maptest; do
+echo "== inprobe (touchscreen event probe) -> inprobe-kit/inprobe =="
+"$CC" $ARMFLAGS -o inprobe-kit/inprobe inprobe.c
+
+for b in fbtest maptest-kit/maptest inprobe-kit/inprobe; do
   printf "%-22s" "$b"; readelf -h "$b" | awk -F: '/Flags/{print$2}'
 done
 echo "(expect Flags 0x5000400, Version5 EABI, hard-float -- matches the device .so's)"
