@@ -17,7 +17,9 @@ PNG/JPEG tiles, 2D-blitted) — Leaflet's *approach*, implemented natively.
 ## Established foundation
 - ARM Cortex-A7, Linux (cpu0) + eCos (cpu1), 256 MiB RAM, Qt 5.3, DirectFB 1.6.
 - No GLES/GPU; DirectFB GAL 2D blitter; PNG/JPEG decoders present (`idirectfbimageprovider_*`).
-- **GPS position** available: `libgpsservice` (position + speed; no maps).
+- **GPS position** — UNRESOLVED (open question). On-device recon found **no** `/dev/ttyGPS*`/`gps*` node and
+  no gps in dmesg (only `ttyS0..S4`); this DMH-class unit may have no onboard GPS. Phase 1 can run pannable
+  without live position; the position source is TBD (probe `ttyS*` for NMEA / phone / USB GPS dongle).
 - **Source system:**
   - Source-select list — `cm::LauncherManager::initList()` @libcommon: 9 `SourceItem`
     {icon-path, srcID, srcID2, flag}; tap → `onSourceItemSelected` → `SrcDsplCtrl` switches source.
@@ -71,10 +73,15 @@ SXM = better-mapped).
 - `dlopen`-from-USB reliability (USB must be present; degrade gracefully when absent).
 
 ## Status
-- [~] 0a — code execution: **mechanism found + kit built** (`gemn_auto.sh` USB auto-run); pending on-device confirm
-- [x] 0b — cross-toolchain: armv7-a VFPv3 hardfloat, glibc 2.30; `gcc-arm-linux-gnueabihf` **static** builds a matching-ABI binary; sysroot = extracted rootfs/spsdk2 (Qt 5.3.2 + DirectFB 1.6.3). *Qt/DirectFB dev HEADERS still needed for Phase 1.*
-- [~] 0c — graphics proof: `fbtest` built (static armhf; prints fb geometry + draws bars); pending on-device test
-- [ ] 1  — standalone raster map widget
+- [x] 0a — code execution: **CONFIRMED on-device, as root, no reflash** (2026-12-11). `gemn_auto.sh` ran via
+  the `mdev → /etc/usb_action_8368-U` hook. Caveat: the hook doesn't mount the stick — it waits for the *app*
+  to mount it, so the stick must actually be mounted (open the USB source / let its contents pop up) to fire.
+- [x] 0b — cross-toolchain: armv7-a VFPv3 hardfloat, glibc 2.30 (kernel 4.9.217, gcc 9.2); `gcc-arm-linux-gnueabihf`
+  **static** builds a matching-ABI binary. *Qt/DirectFB dev HEADERS still needed for a dynamic Phase-1 build.*
+- [x] 0c — graphics proof: **CONFIRMED** — `fbtest` drew to `/dev/fb0` and was **visible on screen**. Screen =
+  **800×480, 32bpp BGRA/ARGB32, double-buffered** (yoffset page-flip); 2D via **Vivante galcore**; touch =
+  **`/dev/input/event3`** (goodix-ts). Full recon: [recon-2026-12-11.txt](recon-2026-12-11.txt).
+- [ ] 1  — standalone raster map widget  ← **next**
 - [ ] 2  — slot hijack + integration
 
 ## Progress log
@@ -97,3 +104,23 @@ SXM = better-mapped).
 - **Next (needs device):** run the kit → `GEMN_RECON.txt` gives the real screen res/pixel-format +
   GPS nodes, unblocking Phase 1 (raster map widget) and the Qt/DirectFB header sourcing for a proper
   graphics build.
+
+### 2026-12-11 (later) — Phase 0 CONFIRMED ON-DEVICE ✅
+First on-device run. v1 produced no file (the hook polls `df` for the *app* to mount the stick, and the app
+hadn't mounted it); hardened to **v2** (remount the USB rw, write proof-of-life + `sync` early, run `fbtest`
+from tmpfs) and changed the procedure to **open the USB source** so the app mounts the stick. Second run:
+**colour bars appeared on screen** and `GEMN_RECON.txt` landed. Confirmed:
+- **Code exec as root, no reflash** — process tree shows `mdev → usb_action_8368-U → gemn_auto.sh`.
+- **Framebuffer** `/dev/fb0` "FB-O2-800x480": **800×480, 32bpp, virtual 800×960 (double-buffered,
+  page-flip via yoffset), BGRA/ARGB32 LE** (R@16 G@8 B@0 A@24), line_length=3200. Raw draw **visible**.
+- **2D** = Vivante **galcore** (DirectFB GAL blitter); no EGL/GLES userland → raster confirmed.
+- **Touch** = `/dev/input/event3` "goodix-ts" (I2C, ABS); tslib tools on device.
+- **App** = `/application/technbwin/bin/appman --dfb:no-layers-clear` (techwin; *not* "Launcher").
+- **Writable install**: `/media/flash/nvm` (48M) + `/media/flash/userdata` (134M, ~135 free); rootfs/spsdk/spapp
+  are squashfs RO; ~119 MB RAM free. DirectFB dev tooling (`directfb-config`, `dfbinfo`, …) + freetype/png/jpeg
+  present on device.
+- **GPS**: none found (no `/dev/*gps*`, only `ttyS0..S4`) → position source is an open question.
+
+**Phase 1 start:** build a DirectFB "hello" (blit one PNG full-screen via `directfb-config` flags, run through
+the gemn_auto hook) to prove the dynamic Qt/DirectFB toolchain; then a raster tile-grid widget (800×480) with
+touch pan/zoom from `event3`. Needs Qt 5.3.2 + DirectFB 1.6 headers (or cross-build vs the device libs as sysroot).

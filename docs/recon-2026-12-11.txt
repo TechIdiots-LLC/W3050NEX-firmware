@@ -1,0 +1,122 @@
+DMH-W3050NEX -- live on-device recon (GEMN_RECON.txt)
+Captured 2026-12-11 via the gemn_auto.sh USB auto-run hook (Phase 0a/0c test, v2).
+Device clock is unset (epoch 1970); timestamps are relative to boot.
+
+KEY FACTS (extracted):
+  Code exec : mdev -> /etc/usb_action_8368-U -> /tmp/sp/mnt/sda1/gemn_auto.sh, AS ROOT.
+  Kernel    : Linux 4.9.217 armv7l, gcc 9.2.1 (A-profile 9.2-2019.12). glibc 2.30 (ld-2.30.so).
+  Display   : /dev/fb0 "FB-O2-800x480" -- 800x480, 32bpp, virtual 800x960 (DOUBLE-BUFFERED,
+              pan via yoffset 0/480). BGRA byte order: R@16 G@8 B@0 A@24 (ARGB32 LE).
+              line_length=3200, smem_len=3072000. DirectFB app owns it but our raw fb0
+              draw WAS VISIBLE.
+  2D accel  : Vivante galcore present (kthreads galcore_workque / galcore_deamon) = DirectFB
+              GAL 2D blitter. No EGL/GLESv2 userland -> raster only (as expected).
+  Touch     : /dev/input/event3 "goodix-ts" (I2C, PROP=DIRECT, has ABS) -- pan/zoom source.
+              Also event0 SPHE_IR, event1 virt-kb, event2 virt-mouse. tslib tools present.
+  App       : /application/technbwin/bin/appman --dfb:no-layers-clear  (NOT "Launcher").
+  GPS       : NO /dev/ttyGPS or /dev/gps node; only ttyS0..S4. dmesg has no gps. Position
+              source is UNRESOLVED (DMH class may have no onboard GPS). <-- open question.
+  Writable  : /media/flash/nvm (yaffs2, 48M, ~47M free) + /media/flash/userdata (yaffs2,
+              134M, ~135M free). rootfs + spsdk + spapp are squashfs RO.
+  USB mount : app mounts /dev/sda1 -> /tmp/sp/mnt/sda1, vfat rw, fmask/dmask=0077 (root rwx).
+  DirectFB  : /usr/local/bin has dfbinfo/dfbdump/dfbscreen/dfblayer/directfb-config/
+              directfb-csource + freetype-config + libpng/jpeg + gstreamer.
+  Mem       : 191676 kB total, ~119 MB available.
+
+------------------------------------------------------------------------------------------
+RAW DUMP:
+
+######## gemn_auto v2 START @ Thu Jan  1 00:26:09 UTC 1970 ########
+self=/tmp/sp/mnt/sda1/gemn_auto.sh  dir=/tmp/sp/mnt/sda1  dev=/dev/sda1
+id=uid=0(root) gid=0(root)
+our-mount: /dev/sda1 /tmp/sp/mnt/sda1 vfat rw,dirsync,nosuid,nodev,noatime,nodiratime,fmask=0077,dmask=0077,codepage=437,iocharset=utf8,shortname=mixed,errors=remount-ro 0 0
+== uname ==
+Linux Gemini 4.9.217 #1 Wed Jul 22 09:40:03 UTC 2026 armv7l GNU/Linux
+
+== version ==
+Linux version 4.9.217 (jenkins@twcsrv03) (gcc version 9.2.1 20191025 (GNU Toolchain for the A-profile Architecture 9.2-2019.12 (arm-9.10)) ) #1 Wed Jul 22 09:40:03 UTC 2026
+
+== cmdline ==
+root=/dev/blockrom28 rootfstype=squashfs init=/init  console=tty0  mtdparts=sp_spinand.0:128k(nand_header),128k(xboot1),1920k(uboot0a),512k(env),512k(env_redund),1m(rsv_uboot),4m(rsv_ecos),5m(rsv_kernel),5m(rsv_rootfs.),768k(rsv_opt.),58112k(rsv_spsdk.),77056k(rsv_spapp.),256k(rsv_pq),2m(rsv_logo),256k(rsv_tcon),256k(rsv_iop_car),256k(rsv_iop_sby),256k(rsv_runtime_cfg),256k(rsv_vi),5m(rsv_isp_logo),256k(rsv_vendordata),6m(rsv_pat_logo),256k(rsv_ver_info),256k(rsv_vd_restore),256k(rsv_anm_logo),1m(uboot),4m(ecos),5m(kernel),5m(rootfs.),768k(opt.),58112k(spsdk.),77056k(spapp.),256k(pq),2m(logo),256k(tcon),256k(iop_car),256k(iop_sby),256k(runtime_cfg),256k(vi),5m(isp_logo),256k(vendordata),6m(pat_logo),256k(ver_info),256k(vd_restore),256k(anm_logo),48m(nvm),137600k(userdata) res_rtos=0x700000@0x3b00000 res_linux=0x1000000@0x0 res_permanent=0xf00000@0x2c00000 res_iop=0x10000@0x2c00000 res_rtcfg=0x2800@0x30c2000 res_vd=0x1000@0x30c1000 res_rttrack=0x0@0x393b800 res_chunkmem=0x800000@0x4400000 res_fb0=0x4b0000@0x2c11000 res_fb1=0x0@0x30c1000 res_fb2=0x0@0x30c1000 sp_bootup_prot=28M@0x1000000 mem=256M@0x00 vmalloc=320M
+
+== hotplug-helper ==
+/sbin/mdev
+
+== all mounts (ro/rw) ==
+/dev/root / squashfs ro,relatime 0 0
+devtmpfs /dev devtmpfs rw,relatime,size=95768k,nr_inodes=23942,mode=755 0 0
+tmpfs /tmp tmpfs rw,nosuid,relatime,mode=755 0 0
+devpts /dev/pts devpts rw,relatime,mode=600,ptmxmode=000 0 0
+proc /proc proc rw,relatime 0 0
+sysfs /sys sysfs rw,relatime 0 0
+/dev/blockrom30 /tmp/sp/usr/local squashfs ro,relatime 0 0
+/dev/blockrom31 /tmp/sp/application squashfs ro,relatime 0 0
+/dev/mtdblock45 /tmp/sp/media/flash/nvm yaffs2 rw,noatime 0 0
+/dev/mtdblock46 /tmp/sp/media/flash/userdata yaffs2 rw,noatime 0 0
+tmpfs /etc tmpfs rw,nosuid,relatime,mode=755 0 0
+tmpfs /root tmpfs rw,nosuid,relatime,mode=755 0 0
+overlay /tmp/sp/system/etc overlay rw,relatime,lowerdir=/usr/local/etc,upperdir=/tmp/etc_up,workdir=/tmp/etc_wk 0 0
+/dev/sda1 /tmp/sp/mnt/sda1 vfat rw,dirsync,nosuid,nodev,noatime,nodiratime,fmask=0077,dmask=0077,codepage=437,iocharset=utf8,shortname=mixed,errors=remount-ro 0 0
+
+== df ==
+Filesystem           1K-blocks      Used Available Use% Mounted on
+/dev/root                 3808      3808         0 100% /
+devtmpfs                 95768        16     95752   0% /dev
+tmpfs                    95836       196     95640   0% /tmp
+/dev/blockrom30          54656     54656         0 100% /tmp/sp/usr/local
+/dev/blockrom31          75744     75744         0 100% /tmp/sp/application
+/dev/mtdblock45          49152      1292     47860   3% /tmp/sp/media/flash/nvm
+/dev/mtdblock46         137600      1728    135872   1% /tmp/sp/media/flash/userdata
+tmpfs                    95836       196     95640   0% /etc
+tmpfs                    95836       196     95640   0% /root
+overlay                  95836       196     95640   0% /tmp/sp/system/etc
+/dev/sda1             62483424       672  62482752   0% /tmp/sp/mnt/sda1
+
+== proc-fb ==
+0 FB-O2-800x480
+
+== fbset ==
+
+mode "800x480-60"
+	# D: 27.956 MHz, H: 31.769 kHz, V: 59.941 Hz
+	geometry 800 480 800 960 32
+	timings 35770 60 16 30 10 4 10
+	accel false
+	rgba 8/16,8/8,8/0,8/24
+endmode
+
+== fbtest ==
+FB /dev/fb0  id=FB-O2-800x480
+  res=800x480  virtual=800x960  offset=0,480  bpp=32
+  line_length=3200  smem_len=3072000  type=0  visual=2
+  R[off 16 len 8] G[off 8 len 8] B[off 0 len 8] A[off 24 len 8]
+drew 32 frames over 6 s
+
+== input-devices (abridged) ==
+input0 SPHE_IR (event0, IR remote)
+input1 sp_virt_kb (event1)
+input2 sp_virt_mouse (event2, mouse0)
+input3 goodix-ts (event3)  Bus=0018 I2C  PROP=2 (DIRECT/touchscreen)  ABS=2658000
+
+== kernel modules/drivers ==
+/application/drivers: sp_helloworld.ko  touch-driver.ko
+/usr/local/drivers: 8821cs_i1421si.ko asix.ko ax88179_178a.ko cfg80211.ko ehci-hcd.ko
+  iacp_i2c.ko lib80211*.ko mii.ko mmc_block.ko mmc_core.ko ohci-hcd.ko snd-*.ko snd-usb-audio.ko
+  sp-bc.ko sp_helloworld.ko spsdc.ko usbhid.ko
+
+== notable processes ==
+1007 /application/technbwin/bin/appman --dfb:no-layers-clear   (main GUI app)
+954 servicemanager  955 resourcemanager  956 networkmanager  960 bluetooth_server
+1079 as_server  1080 videoin_server  1081 device_server  1083 ps_server  1085 vs_server
+1084 apple_iap_server  1086 apple_carplay_server  1100 airplay_server  1111 aa_manager_service
+galcore_workque / galcore_deamon kthreads (Vivante 2D GPU)
+29105 mdev block -> 29110 usb_action_8368-U -> 29235 gemn_auto.sh (our chain)
+
+== gps nodes ==
+(none: no /dev/ttyGPS* or /dev/gps*; only /dev/ttyS0..S4; dmesg has no gps)
+
+== libc/ld ==
+/lib/ld-2.30.so ; ld-linux-armhf.so.3 -> ld-2.30.so ; libc.so.6 -> libc-2.30.so
+
+== mem ==
+MemTotal 191676 kB ; MemAvailable ~119024 kB ; Swap 36860 kB
