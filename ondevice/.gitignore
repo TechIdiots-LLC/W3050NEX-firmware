@@ -1,0 +1,7 @@
+# built binaries (produced by build.sh) -- source only in git
+fbtest
+maptest
+maptest_host
+pmt_hosttest
+maptest-kit/maptest
+*.o

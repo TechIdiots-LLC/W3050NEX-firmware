@@ -167,3 +167,18 @@ GPS (`libgpsservice`) and DirectFB compositing are **Phase 2** (DirectFB **1.6.3
 - **Next:** `maptest.c` — the on-device renderer: web-mercator map model (center lat/lon + zoom), blit the
   visible 256px tile grid to fb0 (800×480 BGRA, draw the visible page via `yoffset`), `event3` touch drag-pan +
   on-screen zoom buttons; cross-compile static armhf; launch via the gemn_auto hook.
+
+### 2026-12-11 — Phase 1 RENDERER built + validated on host, staged for device ✅
+- **`ondevice/maptest.c`** — web-mercator raster renderer. The compose core blits the visible 256px tile grid
+  (for a center lat/lon + integer zoom) into an 800×480 RGBA buffer, with background fill for absent tiles, a
+  centre marker, and the +/− zoom + quit UI. **Device** build drives `/dev/fb0` (RGBA→BGRA per `vinfo` offsets,
+  draws both pages) and reads `/dev/input/event3` (abs-range-scaled) for drag-pan + button taps; **host** build
+  (`-DMAPTEST_HOST`) renders one frame to PNG via vendored `stb_image_write.h`.
+- Default centre **Worcester, MA @ z12** (a GPS fix overrides it in Phase 2). Zoom clamped to the archive range.
+- **Validated on host** against `newengland-worcester.pmtiles`: z6 NE overview, z12 Worcester, z14 streets all
+  compose correctly (`map-data/preview/*.png`). Cross-compiles **static armhf, Flags 0x5000400** (device match).
+- **Kit staged** (`ondevice/maptest-kit/` + the physical stick): `gemn_auto.sh` launcher (copies `maptest` to
+  tmpfs, backgrounds it, points it at the on-USB pmtiles), the `maptest` binary, and the pmtiles. `build.sh`
+  builds everything; built binaries are gitignored.
+- **Next (on device):** insert the stick → open the USB source → the map draws, centred on Worcester;
+  drag to pan, +/− zoom, red X quits. Then **Phase 2**: slot hijack + live GPS via `libgpsservice`.
