@@ -78,3 +78,37 @@ tools/repack.sh <stock CUST_PIO.BIN> <edited libinitial.so> <app_tree_dir> dist/
 hashes, the partition-table MD5, the script-uImage CRCs, the GEMINI `MD5SUM`, and generates
 `CUST_PIO.md5`. Validate with the scripts in `tools/`, then copy `dist/build/update/` to a
 FAT32 stick root.
+
+## Reverse camera guidelines (optional)
+
+Two one-shot byte edits to `spapp2:/technbwin/plugins/libcamera.so` (delta-0, so file offset
+== vaddr on v1.1.08). Both run **only in the reverse camera view**, so they cannot affect boot.
+Verified against the stock library by disassembly.
+
+| v1.1.08 file offset | stock bytes | patch | effect |
+|---|---|---|---|
+| `0x1517e` | `0d d8` (`bhi.n`) | `00 bf` (`nop`) | `CameraIntrWidget::showEvent`: NOP the "US destination" skip-branch so `setParkingAssit(0,true)` runs on every reverse entry → **guidelines default ON** (the on-screen top-left button still turns them off for that session). |
+| `0x16244` | `03 21` (`movs r1,#3`) | `05 21` (`movs r1,#5`) | `drawLine::paintEvent`: QPen width 3 → 5 → **thicker guideline lines**. |
+
+Apply these to `libcamera.so` **inside the app tree before `repack.sh`** (repack only overlays
+`libinitial.so`, so edit `libcamera.so` in the tree yourself; everything else stays stock). Do
+**not** also add the `getRestrictionState→0` edit — that one bootloops (see [RECOVERY.md](RECOVERY.md)).
+
+Built + flashed as the `blank3-cam` build (2026-12-10): caution-blank3 + these two edits, on an
+otherwise byte-faithful stock tree. Thicker lines **confirmed** in Picture Adjust; default-on is
+reverse-only and pending an in-vehicle reverse check.
+
+## Parking-gated settings (Picture Adjust / camera adjust)
+
+Picture Adjust, camera adjust and Parking Assist Guide Adjust are gated on the unit being
+**parked**. Two ways in:
+
+- **Just set the parking brake** (recommended, no firmware). The unit honours the physical
+  **light-green parking-brake wire** — grounding it (brake "on") unlocks those menus. Confirmed
+  on the bench by grounding that wire. (Reverse *view* is a separate signal — the reverse/back-up
+  line — not the parking brake.)
+- **Firmware "always parked"** (optional, not used here): make the unit always report parked —
+  `mcu::McuService::parkingState()` @ `libmcuservice.so` `0x1b00c` → return 2 (clean 4-byte
+  `movs r0,#2; bx lr`), and/or `cm::T4TransferStation::onParkingStateChanged` @ `libcommon.so`
+  `0x5f26a` → always cache 2 (feeds `getRestrictionState` a "parked" input). **Never** use
+  `getRestrictionState→0` — that is the broad override that bricked `combined-v1`.
