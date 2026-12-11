@@ -71,8 +71,29 @@ SXM = better-mapped).
 - `dlopen`-from-USB reliability (USB must be present; degrade gracefully when absent).
 
 ## Status
-- [ ] 0a — code execution on device
-- [ ] 0b — cross-toolchain + sysroot
-- [ ] 0c — graphics proof (blit a PNG on-device)
+- [~] 0a — code execution: **mechanism found + kit built** (`gemn_auto.sh` USB auto-run); pending on-device confirm
+- [x] 0b — cross-toolchain: armv7-a VFPv3 hardfloat, glibc 2.30; `gcc-arm-linux-gnueabihf` **static** builds a matching-ABI binary; sysroot = extracted rootfs/spsdk2 (Qt 5.3.2 + DirectFB 1.6.3). *Qt/DirectFB dev HEADERS still needed for Phase 1.*
+- [~] 0c — graphics proof: `fbtest` built (static armhf; prints fb geometry + draws bars); pending on-device test
 - [ ] 1  — standalone raster map widget
 - [ ] 2  — slot hijack + integration
+
+## Progress log
+
+### 2026-12-11 — Phase 0 groundwork (host-side; no device access this session)
+- **Toolchain nailed.** Device = armv7-a, **VFPv3 hard-float**, **glibc 2.30**, built with ARM GCC
+  9.2 (2019.12). Userland **Qt 5.3.2 + DirectFB 1.6.3**, QPA = `directfb`. Host = Ubuntu 24.04 +
+  `gcc-arm-linux-gnueabihf` 13.3; **static** builds sidestep the glibc-version gap. Verified a static
+  armhf binary comes out `Flags 0x5000400` — exact match to the device `.so`'s.
+- **Phase 0a solved (mechanism).** `/etc/usb_action_8368-U` (active in `mdev.conf`) auto-runs
+  **`gemn_auto.sh`** from a USB root, **as root**, on insert → arbitrary code execution, no reflash.
+  Also present: an `inittab` respawn `/bin/sh` on `ttyS0`, and a `console` shell service.
+- **Persistent install path.** `/media/flash/nvm` (writable yaffs2) is **first** in the app's
+  `LD_LIBRARY_PATH` and `PATH` → the home for the map engine/libs later.
+- **App layout.** `/application/bin/Launcher` (techwin Qt/DirectFB app). GPS services
+  (`gps_server`/`gps_main`/`location_server`) exist in the SDK; many ATOTO-style services
+  (disc/iosmirror/airplay/carlife) are present-but-`disabled` in `init.rc`.
+- **Built the Phase 0 test kit** (`ondevice/` + staged ready-to-copy in `Documents/.../ondevice-test/`):
+  `gemn_auto.sh` (live recon → `GEMN_RECON.txt`) + `fbtest` (fb geometry probe + colour bars).
+- **Next (needs device):** run the kit → `GEMN_RECON.txt` gives the real screen res/pixel-format +
+  GPS nodes, unblocking Phase 1 (raster map widget) and the Qt/DirectFB header sourcing for a proper
+  graphics build.
