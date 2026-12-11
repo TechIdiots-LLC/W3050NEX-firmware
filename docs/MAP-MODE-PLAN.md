@@ -195,3 +195,29 @@ GPS (`libgpsservice`) and DirectFB compositing are **Phase 2** (DirectFB **1.6.3
   `sp_wd_usr` daemon (PID 1001), so it's unaffected either way.
 - **The real clean fix stays Phase 2:** slot hijack or a DirectFB overlay layer, so the map *composites* above
   `appman`'s layer instead of racing it on the same fb.
+
+### 2026-12-11 — Phase 2 architecture mapped: it's a Qt plugin system ✅ (great news)
+The stereo UI is modular. `appman` (`appmain::TaskMan::loadPlugins()`) loads each source as a **Qt plugin**
+(`QPluginLoader`) from `/application/technbwin/plugins/lib*.so`. Every source plugin:
+- exports `qt_plugin_instance` + `qt_plugin_query_metadata`, metadata IID **`com.technbwin.Qt.<Name>Plugin`**,
+  className `Plugin1` (Qt5 qbjs in the `.qtmetadata` section; built with techwin's **"TenUI"** framework);
+- implements a `Plugin` class: `sourceInterfaceID()`, `windowInterfaceID()`, `requestSourceInterface(int)`,
+  **`requestWindowInterface(int)`** (returns the on-screen widget), over `SourceInterface` (play/pause/attribute)
+  + `WindowInterface` + `cm::BaseWindow` (a QWidget base — `setStatusBar`, `setPopup`, `reTranslateUI`);
+- its window is a real **QWidget** (e.g. `avin::MainWidget` / `AvIn_main_widget`) with `paintEvent`,
+  `mousePressEvent`/`mouseReleaseEvent`, `showEvent`/`hideEvent` — **Qt paints it and delivers touch to it.**
+
+Source list: `cm::LauncherManager::initList()` builds `QList<cm::SourceItem>`; `onSourceItemSelected(QModelIndex)`
+opens the selected source's window. Inert slots **DAB(42,44)** and **SXM(32,32)** are the hijack targets.
+
+**Integration approach (no fb fighting; touch handled by Qt):** build a **"Map" source plugin** (`libmap.so`) —
+a `cm::BaseWindow`/QWidget that paints the raster map via `QPainter` + the existing PMTiles reader, with mouse
+pan/zoom — and either **replace the inert `libdab.so`** (reuse IID `com.technbwin.Qt.DabPlugin`, so the existing
+DAB slot opens our map) or register a new source. `appman` then hands our widget the screen + input through its
+own DirectFB compositor. `maptest`'s render core (projection + tile blit + PMTiles reader) carries over directly.
+
+**Models:** `libauxin.so` (avin, 72 KB — a real source+widget), `libdemo.so`/`libsourceoff.so` (minimal).
+**Work needed:** (1) reconstruct the plugin/window/source interface ABI (vtable order + member layout) from a
+simple plugin + libcommon; (2) set up a Qt **5.3.2** cross-build (headers + moc; link against the device's Qt
+libs as sysroot); (3) build `libmap.so` with matching metadata + the map widget; (4) install to the plugins dir
+(or `/media/flash/nvm`) and un-gate the slot. Open choice: **replace DAB vs SXM** (DAB = simpler stack).
