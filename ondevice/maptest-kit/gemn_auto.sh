@@ -15,4 +15,9 @@ mount -o remount,rw "$D" 2>/dev/null          # so we can write the log back
 # returns promptly instead of blocking on our render loop.
 cp "$D/maptest" /tmp/maptest 2>/dev/null
 chmod +x /tmp/maptest 2>/dev/null
-/tmp/maptest "$D/newengland-worcester.pmtiles" /dev/fb0 /dev/input/event3 > "$D/maptest.log" 2>&1 &
+# maptest grabs the touchscreen so our pans don't also drive the stereo UI. If the
+# screen still "fights" (appman repainting under the map), add --pause-app to the
+# line below to SIGSTOP appman while the map runs -- cleaner, but it may reboot the
+# unit via the MCU if paused too long (maptest + this script SIGCONT it on exit).
+( /tmp/maptest "$D/newengland-worcester.pmtiles" /dev/fb0 /dev/input/event3 > "$D/maptest.log" 2>&1
+  kill -CONT "$(pidof appman)" 2>/dev/null ) &

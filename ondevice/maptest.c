@@ -30,6 +30,9 @@
   #include <errno.h>
   #include <poll.h>
   #include <time.h>
+  #include <signal.h>
+  #include <dirent.h>
+  #include <sys/types.h>
   #include <sys/mman.h>
   #include <sys/ioctl.h>
   #include <linux/fb.h>
@@ -206,13 +209,41 @@ static int absmax(int fd, int code, int fallback){
     return fallback;
 }
 
-int main(int argc, char **argv){
-    if (argc < 2){ fprintf(stderr,"usage: %s file.pmtiles [fbdev] [eventdev]\n",argv[0]); return 2; }
-    const char *fbdev = argc>2?argv[2]:"/dev/fb0";
-    const char *evdev = argc>3?argv[3]:"/dev/input/event3";
+/* find a running process by (truncated) comm name, e.g. "appman" */
+static pid_t find_pid(const char *name){
+    DIR *d = opendir("/proc"); if (!d) return 0;
+    struct dirent *e; pid_t found = 0; char path[280], buf[64];
+    while ((e = readdir(d))){
+        if (e->d_name[0] < '0' || e->d_name[0] > '9') continue;
+        snprintf(path, sizeof path, "/proc/%s/comm", e->d_name);
+        FILE *f = fopen(path, "r"); if (!f) continue;
+        if (fgets(buf, sizeof buf, f)){ char *nl = strchr(buf,'\n'); if (nl) *nl = 0;
+            if (!strcmp(buf, name)) found = (pid_t)atoi(e->d_name); }
+        fclose(f); if (found) break;
+    }
+    closedir(d); return found;
+}
+/* --pause-app: SIGSTOP the stereo app so it stops fighting us for the fb.
+ * RISKY: appman pets the MCU, so a long pause may make the MCU reset the unit.
+ * We SIGCONT it on every clean exit path; the launcher also CONTs as a net. */
+static volatile pid_t g_stopped_app = 0;
+static void cont_app(void){ if (g_stopped_app > 0){ kill(g_stopped_app, SIGCONT); g_stopped_app = 0; } }
+static void on_sig(int s){ (void)s; cont_app(); _exit(0); }
 
-    PmtReader *r = pmt_open(argv[1]);
-    if (!r){ fprintf(stderr,"pmt_open %s failed\n", argv[1]); return 1; }
+int main(int argc, char **argv){
+    const char *pmpath=NULL, *fbdev="/dev/fb0", *evdev="/dev/input/event3";
+    int pause_app = 0, grab = 1, pos = 0;
+    for (int i = 1; i < argc; i++){
+        if      (!strcmp(argv[i],"--pause-app")) pause_app = 1;
+        else if (!strcmp(argv[i],"--no-grab"))   grab = 0;
+        else if (pos==0){ pmpath=argv[i]; pos++; }
+        else if (pos==1){ fbdev=argv[i]; pos++; }
+        else if (pos==2){ evdev=argv[i]; pos++; }
+    }
+    if (!pmpath){ fprintf(stderr,"usage: %s file.pmtiles [fbdev] [eventdev] [--pause-app] [--no-grab]\n",argv[0]); return 2; }
+
+    PmtReader *r = pmt_open(pmpath);
+    if (!r){ fprintf(stderr,"pmt_open %s failed\n", pmpath); return 1; }
     int minz = r->min_zoom, maxz = r->max_zoom;
 
     int fbfd = open(fbdev, O_RDWR);
@@ -232,6 +263,20 @@ int main(int argc, char **argv){
         rangeX = absmax(tfd, ABS_MT_POSITION_X, absmax(tfd, ABS_X, SW-1));
         rangeY = absmax(tfd, ABS_MT_POSITION_Y, absmax(tfd, ABS_Y, SH-1));
     }
+    /* grab the touchscreen exclusively so our pans don't also drive the stereo UI
+     * (that app navigation was half of the on-screen "fighting"). */
+    if (tfd>=0 && grab && ioctl(tfd, EVIOCGRAB, (void*)1)!=0)
+        fprintf(stderr,"warn: EVIOCGRAB failed (%s); the app may still see touches\n", strerror(errno));
+
+    if (pause_app){
+        pid_t ap = find_pid("appman");
+        if (ap>0){
+            g_stopped_app = ap; atexit(cont_app);
+            signal(SIGTERM,on_sig); signal(SIGINT,on_sig); signal(SIGHUP,on_sig);
+            kill(ap, SIGSTOP);
+            fprintf(stderr,"paused appman pid %d (will SIGCONT on exit)\n",(int)ap);
+        } else fprintf(stderr,"warn: appman not found; not pausing\n");
+    }
 
     double lon=-71.8023, lat=42.2626; int z=12;       /* Worcester, MA (GPS later) */
     if (z<minz) z=minz; if (z>maxz) z=maxz;
@@ -247,7 +292,7 @@ int main(int argc, char **argv){
 
     while (!quit){
         struct pollfd pfd = { tfd, POLLIN, 0 };
-        int pr = (tfd>=0)? poll(&pfd, 1, 800) : (usleep(800000),0);
+        int pr = (tfd>=0)? poll(&pfd, 1, 120) : (usleep(200000),0);
         if (pr>0 && (pfd.revents&POLLIN)){
             struct input_event ev; int dirty=0;
             while (read(tfd, &ev, sizeof ev) == (int)sizeof ev){
@@ -293,7 +338,9 @@ int main(int argc, char **argv){
         if (now_ms()-start > 900000) quit=1;   /* 15 min safety auto-exit */
     }
 
-    munmap(g_fb, g_fi.smem_len); close(fbfd); if (tfd>=0) close(tfd);
+    cont_app();                                   /* resume the stereo app if we paused it */
+    if (tfd>=0){ ioctl(tfd, EVIOCGRAB, (void*)0); close(tfd); }
+    munmap(g_fb, g_fi.smem_len); close(fbfd);
     free(frame); pmt_close(r);
     return 0;
 }

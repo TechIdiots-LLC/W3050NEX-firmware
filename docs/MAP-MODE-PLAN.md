@@ -182,3 +182,16 @@ GPS (`libgpsservice`) and DirectFB compositing are **Phase 2** (DirectFB **1.6.3
   builds everything; built binaries are gitignored.
 - **Next (on device):** insert the stick → open the USB source → the map draws, centred on Worcester;
   drag to pan, +/− zoom, red X quits. Then **Phase 2**: slot hijack + live GPS via `libgpsservice`.
+
+### 2026-12-11 — first on-device map run: it works, plus a framebuffer-contention fix
+- **The map rendered on the unit.** Problem: `appman` (the stereo UI) and `maptest` both draw to the single
+  `/dev/fb0`, so they "fight" — the screen flashes between the map and the USB browser / home screen. And our
+  touch drags were *also* reaching `appman`, making *it* navigate (half of the flashing).
+- **Fix (low-risk, default):** `maptest` now **`EVIOCGRAB`s** the touchscreen, so `appman` stops receiving our
+  input (and, if it only repaints on input, goes idle), and it re-asserts the frame faster (~120 ms poll).
+- **Opt-in `--pause-app` (off by default):** `SIGSTOP`s `appman` for a fully clean view. Riskier — `appman` pets
+  the MCU (`libmcu.so` `glink_handle_mcu_renew` on a glink timer thread), so a long pause may make the MCU reset
+  the unit; `maptest` + the launcher `SIGCONT` it on every exit path. The *kernel* watchdog is a separate
+  `sp_wd_usr` daemon (PID 1001), so it's unaffected either way.
+- **The real clean fix stays Phase 2:** slot hijack or a DirectFB overlay layer, so the map *composites* above
+  `appman`'s layer instead of racing it on the same fb.
