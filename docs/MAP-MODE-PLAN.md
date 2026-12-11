@@ -151,3 +151,19 @@ GPS (`libgpsservice`) and DirectFB compositing are **Phase 2** (DirectFB **1.6.3
   tile-id lookup + byte-range tile read) + `stb_image` PNG decode + fb0 800×480 BGRA blit + `event3` touch
   pan/zoom. Validate the reader on the host (x86) against `newengland-z5-9.pmtiles` first, then cross-compile
   static armhf and run via the gemn_auto hook. Deeper zooms (z10–15) regen later with the same tool.
+
+### 2026-12-11 — Phase 1 PMTiles reader built + validated on host ✅
+- Vendored **`ondevice/third_party/stb_image.h`** — PNG decode (`stbi_load_from_memory`) *and* raw-DEFLATE
+  inflate (`stbi_zlib_decode_noheader_buffer`) for the gzip'd directory. One dep, fully static.
+- **`ondevice/pmtiles_reader.h`** — byte-range PMTiles v3 reader: header parse, gunzip the directory, Hilbert
+  `zxy_to_tileid`, `find_tile` binary search, leaf-dir descent. Keeps the archive on disk (`FILE*` + `fseeko`),
+  so RAM cost is ~just the directory + one tile.
+- **`ondevice/pmt_hosttest.c`** — host harness (native x86). Extended `tools/build-pmtiles.py` with multi-region
+  (`--region W,S,E,N:zmin:zmax`, repeatable) and built the merged test archive **New England z5–9 + Worcester/
+  Rutland z10–14 = 540 tiles, 53.5 MB** → `map-data/newengland-worcester.pmtiles`.
+- **Validated:** the C reader extracts tiles across z5–z14 **byte-identical to the Python `pmtiles` reader**
+  (all md5s match), out-of-area tiles correctly report missing, header fields all parse correctly (540 root
+  entries, no leaves). The Hilbert id + inflate + varint decode are therefore proven correct.
+- **Next:** `maptest.c` — the on-device renderer: web-mercator map model (center lat/lon + zoom), blit the
+  visible 256px tile grid to fb0 (800×480 BGRA, draw the visible page via `yoffset`), `event3` touch drag-pan +
+  on-screen zoom buttons; cross-compile static armhf; launch via the gemn_auto hook.

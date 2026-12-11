@@ -62,9 +62,11 @@ def main():
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--tilejson", help="TileJSON URL (reads the tile template from it)")
     g.add_argument("--template", help="tile URL template with {z}/{x}/{y}")
-    ap.add_argument("--bbox", required=True, help="W,S,E,N in degrees")
-    ap.add_argument("--minzoom", type=int, required=True)
-    ap.add_argument("--maxzoom", type=int, required=True)
+    ap.add_argument("--bbox", help="W,S,E,N in degrees (single region)")
+    ap.add_argument("--minzoom", type=int)
+    ap.add_argument("--maxzoom", type=int)
+    ap.add_argument("--region", action="append", default=[],
+                    help="W,S,E,N:zmin:zmax  (repeatable; merged into one archive)")
     ap.add_argument("--out", required=True, help="output .pmtiles path")
     ap.add_argument("--cache", default="./tilecache", help="on-disk tile cache dir")
     ap.add_argument("--concurrency", type=int, default=4)
@@ -72,8 +74,23 @@ def main():
     ap.add_argument("--attribution", default="")
     args = ap.parse_args()
 
-    bbox = tuple(float(x) for x in args.bbox.split(","))
-    assert len(bbox) == 4, "bbox must be W,S,E,N"
+    regions = []   # list of (bbox, zmin, zmax)
+    for r in args.region:
+        p = r.split(":")
+        assert len(p) == 3, "region must be W,S,E,N:zmin:zmax"
+        bb = tuple(float(v) for v in p[0].split(","))
+        assert len(bb) == 4, "region bbox must be W,S,E,N"
+        regions.append((bb, int(p[1]), int(p[2])))
+    if args.bbox:
+        assert args.minzoom is not None and args.maxzoom is not None, "--bbox needs --minzoom/--maxzoom"
+        bb = tuple(float(v) for v in args.bbox.split(","))
+        assert len(bb) == 4, "bbox must be W,S,E,N"
+        regions.append((bb, args.minzoom, args.maxzoom))
+    assert regions, "give --bbox (+--minzoom/--maxzoom) and/or one or more --region"
+    # union bbox + overall zoom span for the header
+    bbox = (min(b[0][0] for b in regions), min(b[0][1] for b in regions),
+            max(b[0][2] for b in regions), max(b[0][3] for b in regions))
+    minzoom_all = min(b[1] for b in regions)
     attribution = args.attribution
 
     template = args.template
@@ -83,12 +100,16 @@ def main():
         attribution = attribution or tj.get("attribution", "")
         print(f"tilejson: template={template} tileSize={tj.get('tileSize')} zoom={tj.get('minzoom')}-{tj.get('maxzoom')}")
 
-    want = list(tiles_for_bbox(bbox, args.minzoom, args.maxzoom))
+    want_set = set(); want = []
+    for (bb, zmn, zmx) in regions:
+        for t in tiles_for_bbox(bb, zmn, zmx):
+            if t not in want_set:
+                want_set.add(t); want.append(t)
     per_zoom = {}
     for z, _, _ in want:
         per_zoom[z] = per_zoom.get(z, 0) + 1
-    print(f"bbox={bbox}  zooms {args.minzoom}-{args.maxzoom}  tiles per zoom: " +
-          ", ".join(f"z{z}={per_zoom[z]}" for z in sorted(per_zoom)) + f"  TOTAL={len(want)}")
+    print("regions: " + " | ".join(f"{bb} z{zmn}-{zmx}" for bb, zmn, zmx in regions))
+    print("tiles per zoom: " + ", ".join(f"z{z}={per_zoom[z]}" for z in sorted(per_zoom)) + f"  TOTAL={len(want)}")
 
     os.makedirs(args.cache, exist_ok=True)
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
@@ -144,7 +165,7 @@ def main():
         "tile_compression": Compression.NONE,
         "min_lon_e7": e7(w), "min_lat_e7": e7(s),
         "max_lon_e7": e7(e), "max_lat_e7": e7(n),
-        "center_zoom": args.minzoom,
+        "center_zoom": minzoom_all,
         "center_lon_e7": e7((w + e) / 2), "center_lat_e7": e7((s + n) / 2),
     }
     metadata = {"name": args.name, "format": "png"}
