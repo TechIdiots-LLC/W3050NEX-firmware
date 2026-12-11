@@ -17,9 +17,11 @@ PNG/JPEG tiles, 2D-blitted) — Leaflet's *approach*, implemented natively.
 ## Established foundation
 - ARM Cortex-A7, Linux (cpu0) + eCos (cpu1), 256 MiB RAM, Qt 5.3, DirectFB 1.6.
 - No GLES/GPU; DirectFB GAL 2D blitter; PNG/JPEG decoders present (`idirectfbimageprovider_*`).
-- **GPS position** — UNRESOLVED (open question). On-device recon found **no** `/dev/ttyGPS*`/`gps*` node and
-  no gps in dmesg (only `ttyS0..S4`); this DMH-class unit may have no onboard GPS. Phase 1 can run pannable
-  without live position; the position source is TBD (probe `ttyS*` for NMEA / phone / USB GPS dongle).
+- **GPS position** — the unit **has GPS**; the **antenna was detached** during recon (no fix/NMEA, hence nothing
+  showed; only `ttyS0..S4`). Source = **NMEA on `/dev/ttyS3`**: `libgpsservice.so` (Qt `libqserialport`) opens
+  ttyS3, `libnmea.so` parses `GPGGA/GPRMC/GPGSA/GPGSV`, emitting Qt signals (`gpsLatitudeInfo`,
+  `gpsSpeedChanged`, …); `appman` shows it under *Settings → System Information*. ttyS3 is held by appman → the
+  map should **reuse `libgpsservice`** (Phase 2, same process) rather than open ttyS3 directly. Phase 1 pannable.
 - **Source system:**
   - Source-select list — `cm::LauncherManager::initList()` @libcommon: 9 `SourceItem`
     {icon-path, srcID, srcID2, flag}; tap → `onSourceItemSelected` → `SrcDsplCtrl` switches source.
@@ -119,8 +121,15 @@ from tmpfs) and changed the procedure to **open the USB source** so the app moun
 - **Writable install**: `/media/flash/nvm` (48M) + `/media/flash/userdata` (134M, ~135 free); rootfs/spsdk/spapp
   are squashfs RO; ~119 MB RAM free. DirectFB dev tooling (`directfb-config`, `dfbinfo`, …) + freetype/png/jpeg
   present on device.
-- **GPS**: none found (no `/dev/*gps*`, only `ttyS0..S4`) → position source is an open question.
+- **GPS**: unit *has* GPS but the antenna was off during recon (user) → no fix/NMEA shown. Source = **NMEA on
+  `/dev/ttyS3`** via `libgpsservice.so` → `libnmea.so` (emits Qt signals; shown in *System Information*). ttyS3 is
+  held by appman → reuse `libgpsservice` in Phase 2 rather than opening the port directly.
 
-**Phase 1 start:** build a DirectFB "hello" (blit one PNG full-screen via `directfb-config` flags, run through
-the gemn_auto hook) to prove the dynamic Qt/DirectFB toolchain; then a raster tile-grid widget (800×480) with
-touch pan/zoom from `event3`. Needs Qt 5.3.2 + DirectFB 1.6 headers (or cross-build vs the device libs as sysroot).
+**Phase 1 start (revised — raw framebuffer, no DirectFB headers):** the proven `fbtest` path means we can skip
+DirectFB/Qt for the standalone prototype. Build `maptest` (static armhf): decode raster tiles with a vendored
+single-header decoder (`stb_image`), blit the 800×480 BGRA tile grid to `/dev/fb0` (draw the visible page via
+`yoffset`), read touch from `/dev/input/event3` for drag-pan + on-screen zoom zones; launch via the gemn_auto
+hook; tiles from USB. Device also has `libpng16`/`libjpeg.so.62`/`libz` if we prefer dynamic decode later. Live
+GPS (`libgpsservice`) and DirectFB compositing are **Phase 2** (DirectFB **1.6.3** confirmed; `.pc` +
+`directfb-config` on device, headers not; `cust/include` holds only Sunplus audio headers).
+**Open decision:** the test map area + on-USB tile layout (e.g. `tiles/{z}/{x}/{y}.png`).

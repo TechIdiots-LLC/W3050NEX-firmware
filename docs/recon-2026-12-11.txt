@@ -14,8 +14,14 @@ KEY FACTS (extracted):
   Touch     : /dev/input/event3 "goodix-ts" (I2C, PROP=DIRECT, has ABS) -- pan/zoom source.
               Also event0 SPHE_IR, event1 virt-kb, event2 virt-mouse. tslib tools present.
   App       : /application/technbwin/bin/appman --dfb:no-layers-clear  (NOT "Launcher").
-  GPS       : NO /dev/ttyGPS or /dev/gps node; only ttyS0..S4. dmesg has no gps. Position
-              source is UNRESOLVED (DMH class may have no onboard GPS). <-- open question.
+  GPS       : unit HAS GPS; antenna was DETACHED during recon (no fix/NMEA, so nothing showed; only ttyS0..S4).
+              Source = NMEA on /dev/ttyS3: libgpsservice.so (Qt libqserialport) opens ttyS3; libnmea.so parses
+              GPGGA/GPRMC/GPGSA/GPGSV; emits Qt signals (gpsLatitudeInfo/gpsSpeedChanged/gpsTimeSynced/...).
+              appman shows it under Settings > System Information. ttyS3 present at boot. ttyS3 is held by
+              appman -> reuse libgpsservice (Phase 2) rather than opening ttyS3 directly.
+  Img libs  : libpng16 (1.6.37), libjpeg.so.62, libz (1.2.11) on device. DirectFB 1.6.3 (.pc + directfb-config
+              present; NO headers; cust/include = only SPAudio*). -> Phase 1 = raw fb + static stb_image (no
+              DirectFB headers needed); DirectFB reserved for Phase 2 compositing.
   Writable  : /media/flash/nvm (yaffs2, 48M, ~47M free) + /media/flash/userdata (yaffs2,
               134M, ~135M free). rootfs + spsdk + spapp are squashfs RO.
   USB mount : app mounts /dev/sda1 -> /tmp/sp/mnt/sda1, vfat rw, fmask/dmask=0077 (root rwx).
