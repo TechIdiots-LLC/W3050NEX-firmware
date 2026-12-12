@@ -1,0 +1,5 @@
+# build.sh outputs (regenerate with ./build.sh)
+qtmeta_gen.h
+libmap.so
+compat.o
+*.o
