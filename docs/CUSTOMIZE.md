@@ -262,6 +262,42 @@ appman's `qDebug` is unreachable (→ `/dev/console` + `/dev/log_main`, neither 
 `logcat`/`strace` on the box). Build: extract the v7 tree, apply the v9 edits + `00 bf` at `0x1537e`, then
 `tools/repack.sh <stock> <v7 libinitial.so> <tree> <out>`.
 
+### v11 (2026-12-12) — ROOT CAUSE: the ctor hides drawLine when ParkingAssit==0
+
+The DIAG off the stick settled it: v10 was confirmed flashed (`0x1537e=00bf`) yet lines stayed off, and
+`/media/flash/nvm/factory/settings.ini` showed **`ParkingAssit=0`**. The decision was never in
+`onReverseSignalChanged` — it is in the **`CameraIntrWidget` constructor**, which runs **once** (the widget
+is created once in `CameraIntrWindow::onCreate` at `0x10b40` and kept as the window's mainWidget):
+
+```
+14dd0  blx getParkingAssit(0)      ; the persistent "Parking Assist Guide" setting
+14dde  cbz r0,14e40                ; == 0  ->  hide drawLine([this+0x58]) ; else show()+update()
+```
+
+With `ParkingAssit=0` the overlay is hidden at construction and never re-shown (the per-reverse re-show
+handler doesn't fire in this composite-camera config), so only the manual button shows it — on every
+firmware **and on stock**. `ParkingAssit` is persistent (`SettingsExe` get/set → `settings.ini`) and the
+on-screen line button writes it, so it *should* stick — but the old `0x1517e` patch (mislabeled
+"default-on") actually made `showEvent` call `setParkingAssit(0)`, **forcing the setting back to 0 on every
+reverse**, which kept it stuck off and defeated v3–v10.
+
+**v11** (reverse-camera-only, cannot affect boot):
+
+| v1.1.08 offset | stock | patch | effect |
+|---|---|---|---|
+| `0x14dde` | `78 b3` (`cbz r0,0x14e40`) | `00 bf` (`nop`) | ctor always takes the SHOW branch → overlay visible from construction, regardless of ParkingAssit |
+| `0x1517e` | `00 bf` (v3+ force-off) | `0d d8` (stock `bhi`) | **revert** the backwards patch so `showEvent` stops forcing `ParkingAssit=0` |
+| `0x1537e` | `6c d0` (`beq` → hide) | `00 bf` (`nop`) | `onReverseSignalChanged` never takes a hide path if it ever fires |
+
+Keeps v7's `0x15378`/`0x1540c`/`0x15418` NOPs (no hide paths) and `0x16244=08` (thicker). Drops the
+v8/v9/v10 `onReverseSignalChanged` draw-site edits — unnecessary once the ctor shows the overlay; `0x1541c`
+and the `isUsUcRegion` dispatch are back to stock. Net: `drawLine` is shown from construction and nothing
+hides it per reverse (only the button, as an off-switch). 6 libcamera byte-diffs vs stock. CUST_PIO.BIN md5
+`7d77f02c113df651a4fdeda449e07a75`, 2026-12-12. Verified safe: `MainWidget` (home Camera View) has no
+guideline code. Non-firmware alternative: with the `0x1517e` force-off gone, turning the Parking Assist
+Guide on (button) persists, so even stock firmware would auto-show the lines after a reboot. In-car reverse
+test pending. Build: v7 tree, restore `0x1517e`, NOP `0x1537e` + `0x14dde`, then `tools/repack.sh`.
+
 ## Parking-gated settings (Picture Adjust / camera adjust)
 
 Picture Adjust, camera adjust and Parking Assist Guide Adjust are gated on the unit being
