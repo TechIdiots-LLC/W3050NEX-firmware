@@ -120,6 +120,43 @@ The top-left on-screen button still toggles the lines off for that reverse sessi
 `v5-guidelines-live` (= v3 + these three edits; md5 `e147b336…`), 2026-12-11; keep `0x1517e`
 (showEvent default-on) and all v3 patches. In-car reverse test pending.
 
+### v7 correction (in-car test 2026-12-12) — v5 STILL didn't show the lines; the real gate is `USED_COMPOSITE_CAMERA`
+
+In-car on v5 the guidelines still did **not** auto-show in the live reverse view. Full disassembly of
+`camera::CameraIntrWidget::onReverseSignalChanged(bool)` (libcamera.so `0x152ac`) shows v5's two NOPs
+(`0x1540c`/`0x15418`) sit **after** an earlier early-return that is the actual blocker:
+
+```
+15376  cmp  r7,#0                 ; r7 = SettingsCache::getValue("USED_COMPOSITE_CAMERA")
+15378  bne  1543c                 ; composite != 0  ->  RETURN (never shows the overlay)
+1537a  cmp  r8,#0 ; beq 1545a     ; else: reverse-signal off -> hide ; on -> continue
+ ...   getParkingAssit gate (0x1540c, v5 NOP) + getCameraInput gate (0x15418, v5 NOP)
+1541a  show [this+0x58]           ; <- the drawLine guideline widget (0x58 = new drawLine(this))
+```
+
+Member map (from the ctor): `[this+0x54]` = `cm::IconButton` (the on-screen line toggle), **`[this+0x58]` =
+`camera::drawLine`** (the guideline overlay), `[this+0x64]` = the "video may appear reversed" `QLabel`.
+`drawLine::paintEvent` (`0x16214`) has **no gate** — it draws whenever the widget is shown and painted.
+
+`USED_COMPOSITE_CAMERA` is written by **`libmaestro.so`** (it imports `mem::SettingsUtil::CameraComposite(int)`
+and `mem::SettingsCache::setValue`): the iDatalink Maestro reports the camera as *composite* (the camera
+supplies its own guideline overlay), so the head unit suppresses its own `drawLine` lines. With an aftermarket
+camera whose own overlay is turned off, that leaves no lines at all.
+
+Two fixes:
+- **No firmware** — reconfigure the Maestro so it does not report a composite camera (writes
+  `USED_COMPOSITE_CAMERA = 0`). Maestro/Weblink-dependent and unverified here.
+- **v7 firmware (reverse-only, cannot affect boot):**
+
+| v1.1.08 offset | stock | patch | effect |
+|---|---|---|---|
+| `0x15378` | `60 d1` (`bne 1543c`) | `00 bf` (`nop`) | drop the `USED_COMPOSITE_CAMERA` suppression → head-unit guidelines draw in the live reverse view |
+
+Built as `v7-guidelines-composite` (= v5 + this one NOP; keeps `0x1517e`/`0x1540c`/`0x15418`/`0x16244`),
+CUST_PIO.BIN md5 `c5493b73d34d458db13271fb05534d6b`, 2026-12-12. In-car reverse test pending.
+Build: extract the v5 app tree (`unsquashfs -o 68699136`), write `00 bf` at libcamera.so `0x15378`, then
+`tools/repack.sh <stock> <v5 libinitial.so> <tree> <out>`.
+
 ## Parking-gated settings (Picture Adjust / camera adjust)
 
 Picture Adjust, camera adjust and Parking Assist Guide Adjust are gated on the unit being
