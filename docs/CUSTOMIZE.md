@@ -157,6 +157,39 @@ CUST_PIO.BIN md5 `c5493b73d34d458db13271fb05534d6b`, 2026-12-12. In-car reverse 
 Build: extract the v5 app tree (`unsquashfs -o 68699136`), write `00 bf` at libcamera.so `0x15378`, then
 `tools/repack.sh <stock> <v5 libinitial.so> <tree> <out>`.
 
+### v8 correction (in-car test 2026-12-12) — v7 STILL didn't show the lines; the real issue is a missing repaint
+
+In-car, v7 still didn't auto-show the reverse guidelines. The user's observations cracked it: (1) the on-screen
+toggle button **does** draw the lines by hand, and (2) on **stock** firmware too, the button had to be pressed
+every reverse. So the automatic path never worked in this unit's config, and it isn't the gates — it's a repaint.
+
+Full RE of `camera::CameraIntrWidget` (symbols resolve via the PLT):
+
+- The guideline overlay is **`drawLine` = `[this+0x58]`**, created full-screen (`setGeometry(0,0,800,480)`) with
+  real coordinates (ctor reads `cm::ReverserVideoInService::readPos`, else hardcoded defaults, then
+  `setLeftPoint`/`setRightPoint`).
+- `hideEvent` (`0x13c98`) does **not** hide `drawLine` — only `setScreenDisplay(0)`, stops the timer, and hides the
+  `[this+0x64]` "video may appear reversed" label. So `drawLine` stays *visible* across reverse cycles.
+- Therefore `onReverseSignalChanged`'s `show([this+0x58])` at `0x1541c` is a **no-op** (already visible), and the
+  lines are never repainted over the live composite video.
+- The on-screen button (`on_line_btn_clicked`) works **only** because it does `show()` **and `update()`**
+  (`QWidget::update` — forces a repaint). `onCheckSignalTimeout` (`0x154d0`) polls up to 4× for the video signal
+  and **re-calls `onReverseSignalChanged` once the picture is present** — the right "video is up" moment.
+
+**v8 fix** (libcamera.so, reverse-only): change the no-op `show()` to `update()` so the auto re-call repaints.
+
+| v1.1.08 offset | stock | patch | effect |
+|---|---|---|---|
+| `0x1541c` | `f9 f7 ea ec` (`blx QWidget::show`) | `f8 f7 58 ee` (`blx QWidget::update`) | force a repaint of the guideline widget on the reverse re-call → lines draw over the live video automatically |
+
+The `blx` retarget was computed with a Thumb BL/BLX encoder (verified: it decodes the stock call to `show@plt`
+`0xedf4`, and the update target `0xe0d0` is copied from the button's own working `update()` call). Built as
+`v8-guidelines-repaint` (= v7 + this one 4-byte edit; keeps `0x1517e`/`0x15378`/`0x1540c`/`0x15418`/`0x16244`),
+CUST_PIO.BIN md5 `448585e53ea74e2693d3d463d4aec7a5`, 2026-12-12. Tradeoff: with `show→update`, pressing the button
+*off* (which hides `drawLine`) means `update()` won't re-show it until pressed *on* again; the default/unpressed
+state is visible, so it shows. In-car reverse test pending. Build: extract the v7 app tree, write `f8 f7 58 ee` at
+libcamera.so `0x1541c`, then `tools/repack.sh <stock> <v7 libinitial.so> <tree> <out>`.
+
 ## Parking-gated settings (Picture Adjust / camera adjust)
 
 Picture Adjust, camera adjust and Parking Assist Guide Adjust are gated on the unit being
