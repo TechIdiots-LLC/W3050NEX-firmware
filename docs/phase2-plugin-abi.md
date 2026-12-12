@@ -44,16 +44,54 @@ childEvent, customEvent, connectNotify, disconnectNotify]` then the same 5 AppPl
 methods (`create, windowInterfaceID, sourceInterfaceID, requestWindowInterface,
 requestSourceInterface`). Typeinfo is `__vmi_class_type_info` (QObject + AppPlugin).
 
-## Still to reconstruct (next session)
-- **WindowInterface** vtable — what `appman` calls on the returned window
-  (show/hide/getWidget/enter/leave…): read `demo::MainWindow` / `cm::BaseWindow`'s
-  WindowInterface sub-vtable + `appman::Screen::setCurrentWindow`.
-- **SourceInterface** vtable order (`play`, `pause`, `attribute`, …; `SourceInterface`
-  is a top-level class, IID `com.technbwin.Plugin.SourceInterface/1.0`).
-- **cm::BaseWindow** declaration (to subclass); link against the device `libcommon.so`
-  for its implementation rather than reimplementing it.
-- DAB's `windowInterfaceID`/`sourceInterfaceID` constants + how the DAB slot is gated
-  (so we can un-gate it) — from `libdab.so` + `cm::LauncherManager::initList()`.
+## Full ABI — RECONSTRUCTED (2026-12-11, from libdemo .data.rel.ro relocations)
+All vtables read from `libdemo.so` (`scratchpad/reloc_all.py`; local syms stripped but the
+vtable slot relocations name every method). Complete contract for `libmap.so`.
+
+### Window = `demo::MainWindow : cm::BaseWindow, IAudioFocusChangeListener`
+`requestWindowInterface` returns `(WindowInterface*)(window + 8)`. **`cm::BaseWindow` is a
+QObject-based controller, NOT a QWidget** = `cm::BaseWindow : public QObject, public
+WindowInterface` (the +8 secondary base is the pure `WindowInterface` appman uses — its
+sub-vtable is the `_ZThn8_` thunk list). Primary (`cm::BaseWindow`) vtable, after the QObject
+slots, in order:
+```
+onCreate() · onDestroy() · onShow()/onShow(QByteArray) · onHide()/onHide(QByteArray)
+onEnter() · onExit() · onReleased() · attribute() · mainWidget()  <-- returns the QWidget to show
+setStatusBar(StatusBarInterface*) · setStatusBarAutoHide(bool) · setStatusBarVisible(bool)
+setWindowAttribute(int,QVariant,bool) · setPopup(PopupInterface*)
+popupBtnClicked(int,int) · popupClicked(int) · popupOutsideClicked(int) · popupTimeout(int) · popupResume(int)
+setBackgroundVisible(int,bool) · backEvent() · setTranslation(QString) · dispatchEvent(QEvent*)
+keyEvent(KeyEvent*) · reTranslateUI() · name() const
+```
+2nd base `IAudioFocusChangeListener` (@+64): `onAudioFocusChange(int)`, `clientId() const`.
+**`mainWidget()` is the hook** — appman shows whatever QWidget it returns.
+
+### Widget = a plain `QWidget` (e.g. `demo::MainWidget : public QWidget`)
+Standard QWidget vtable with normal overrides — `paintEvent`, `mousePressEvent`,
+`showEvent`/`hideEvent`. **The map renderer lives here** (paintEvent = QPainter blit of the
+PMTiles tile grid; mouse = pan/zoom). The window's `onCreate`/`onShow` builds it; `mainWidget()`
+returns it.
+
+### `SourceInterface` (top-level class; `demo::Source : QObject, SourceInterface`)
+After QObject: `name() const · start(QByteArray) · stop(QByteArray) · keyEvent(KeyEvent*) ·
+attribute()`; plus `play()`/`pause()` (weak defaults, inherit). Map has no audio → a stub is enough.
+
+### `libmap.so` design
+- `map::Plugin : QObject, AppPlugin` — create / windowInterfaceID / sourceInterfaceID /
+  requestWindowInterface (lazily `new map::Window`, return `(WindowInterface*)(win+8)`) / requestSourceInterface.
+- `map::Window : cm::BaseWindow, IAudioFocusChangeListener` — override onCreate/onShow (build widget),
+  `mainWidget()` (return it), name, attribute, keyEvent, backEvent, onAudioFocusChange, clientId.
+- `map::Widget : QWidget` — paintEvent → raster map (QPainter + `ondevice/pmtiles_reader.h`); mouse → pan/zoom.
+- `map::Source : QObject, SourceInterface` — stub.
+- Metadata IID `com.technbwin.Qt.DabPlugin`, className `Plugin1` → the DAB slot opens us.
+
+## Still to do
+- Write minimal **headers** with these exact vtable orders (QObject/QWidget from Qt; reconstruct
+  `AppPlugin`, `cm::BaseWindow`/`WindowInterface`, `SourceInterface`, `IAudioFocusChangeListener`,
+  `StatusBarInterface`, `PopupInterface`, `KeyEvent`).
+- DAB's `windowInterfaceID`/`sourceInterfaceID` constants + how the DAB slot is gated (to un-gate),
+  from `libdab.so` + `cm::LauncherManager::initList()`.
+- Base the final firmware on **v5**: drop `libmap.so` into the v5 app tree (replace `libdab.so`), repack → v6.
 
 ## Build plan
 1. Finish the interface reconstruction above (headers with exact vtable order).
