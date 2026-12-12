@@ -98,6 +98,28 @@ Built + flashed as the `blank3-cam` build (2026-12-10): caution-blank3 + these t
 otherwise byte-faithful stock tree. Thicker lines **confirmed** in Picture Adjust; default-on is
 reverse-only and pending an in-vehicle reverse check.
 
+### v5 correction (in-car test 2026-12-11) — the two edits above only hit the *settings* path
+
+In-car, the guidelines did **not** default-on in the live reverse view and weren't visibly
+thicker. RE showed why: the `showEvent`/`drawLine` edits above affect the **settings** guide-adjust
+editor (`RearCameraEdit`) and the Picture-Adjust preview — not the live reverse widget. The live
+reverse guidelines are a `drawLine` child of **`camera::CameraIntrWidget`** (created in its ctor),
+shown by `CameraIntrWidget::onReverseSignalChanged(bool)` **only if** `getParkingAssit(0)!=0 &&
+getCameraInput()==1` — so they never auto-showed. (They *are* `drawLine`, so the thickness edit
+does reach them; 3→5 was just too subtle to notice, and they weren't showing anyway.)
+
+**v5 fix** (libcamera.so, reverse-only):
+
+| v1.1.08 offset | stock | patch | effect |
+|---|---|---|---|
+| `0x1540c` | `c8 b1` (`cbz r0,hide`) | `00 bf` (`nop`) | drop the `getParkingAssit` gate |
+| `0x15418` | `13 d1` (`bne hide`)   | `00 bf` (`nop`) | drop the `getCameraInput` gate → lines force-show every reverse |
+| `0x16244` | `05 21` (`movs r1,#5`) | `08 21` (`movs r1,#8`) | QPen width 5 → 8 (clearly thicker) |
+
+The top-left on-screen button still toggles the lines off for that reverse session. Built as
+`v5-guidelines-live` (= v3 + these three edits; md5 `e147b336…`), 2026-12-11; keep `0x1517e`
+(showEvent default-on) and all v3 patches. In-car reverse test pending.
+
 ## Parking-gated settings (Picture Adjust / camera adjust)
 
 Picture Adjust, camera adjust and Parking Assist Guide Adjust are gated on the unit being
