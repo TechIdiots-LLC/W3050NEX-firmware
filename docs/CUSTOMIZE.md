@@ -225,6 +225,43 @@ safe: `MainWidget` (home Camera View) has **no** guideline code, so this never p
 In-car reverse test pending. Build: extract the v7 app tree (`unsquashfs -o 68699136`), apply the three edits
 above to libcamera.so, then `tools/repack.sh <stock> <v7 libinitial.so> <tree> <out>`.
 
+### v10 correction (2026-12-12) — v9 STILL didn't show; the handler is being called with reverseOn=0
+
+v9 made the auto draw site do `show()`+`update()` byte-identical to the button and it **still** didn't
+auto-show — which pins the cause: the draw site is never *reached*. The one conditional left ahead of it is
+
+```
+1537a  cmp  r8,#0            ; r8 = reverseOn (onReverseSignalChanged's argument)
+1537e  beq  1545a            ; reverseOn == 0  ->  hide path, never draws
+```
+
+Since v9's draw is identical to the button's and the button always works, the handler must be getting
+`reverseOn = 0`: on this unit (factory cam → mirror, aftermarket **composite** cam wired into the reverse
+input) the head unit's own reverse/video-signal detection reports "no signal", so it takes the hide path.
+`on_line_btn_clicked` works only because it bypasses this handler entirely.
+
+`showEvent` starts a `QTimer` whose slot `onCheckSignalTimeout` (`0x154d0`) **re-calls
+`onReverseSignalChanged` ~5× over the first seconds of every reverse** (polls the signal; counter at
+`[this+0x68]`, reset to 0 at `0x1551e` then timer stopped). So the handler is guaranteed to run several times
+per reverse regardless of the flag — it just keeps taking the hide branch.
+
+**v10 fix** (libcamera.so, reverse-only): NOP the `reverseOn` test so every one of those timer re-calls takes
+the draw path (v9's `show()`+`update()`), painting the lines over the live video no matter what the signal
+detection reports.
+
+| v1.1.08 offset | stock | patch | effect |
+|---|---|---|---|
+| `0x1537e` | `6c d0` (`beq 0x1545a`) | `00 bf` (`nop`) | drop the `reverseOn==0 → hide` branch; the handler always reaches the draw |
+
+v10 = v9 + this one NOP (keeps every v9 edit). CUST_PIO.BIN md5 `2ff36cc49ddeaf41565e6edfff591e75`,
+2026-12-12. Side effect: on reverse *exit* `onReverseSignalChanged(0)` now draws instead of hides, but the page
+manager hides the whole `CameraIntrWidget` on exit and `hideEvent` stops the timer, so the overlay goes away
+with it. In-car reverse test pending; a `DIAG.txt`-**appending** USB diagnostic on the stick fingerprints the
+live bytes (v8/v9/v10 differ at `0x1537e`) and dumps the kernel/video-signal log on each insertion — but note
+appman's `qDebug` is unreachable (→ `/dev/console` + `/dev/log_main`, neither a readable file; no
+`logcat`/`strace` on the box). Build: extract the v7 tree, apply the v9 edits + `00 bf` at `0x1537e`, then
+`tools/repack.sh <stock> <v7 libinitial.so> <tree> <out>`.
+
 ## Parking-gated settings (Picture Adjust / camera adjust)
 
 Picture Adjust, camera adjust and Parking Assist Guide Adjust are gated on the unit being
