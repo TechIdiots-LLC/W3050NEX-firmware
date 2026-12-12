@@ -190,6 +190,41 @@ CUST_PIO.BIN md5 `448585e53ea74e2693d3d463d4aec7a5`, 2026-12-12. Tradeoff: with 
 state is visible, so it shows. In-car reverse test pending. Build: extract the v7 app tree, write `f8 f7 58 ee` at
 libcamera.so `0x1541c`, then `tools/repack.sh <stock> <v7 libinitial.so> <tree> <out>`.
 
+### v9 correction (2026-12-12) — v8 STILL didn't show the lines; the fix is show() AND update()
+
+The unit's own diagnostic (read back off the stick) confirmed v8 was flashed with **every** patch byte in
+place, yet the lines still never auto-showed — so v8's premise was wrong. The full disassembly settles it:
+
+- On **reverse exit**, `onReverseSignalChanged(false)` **does** hide `drawLine` (`0x1546a hide [this+0x58]`),
+  independent of `hideEvent`. So on the *next* reverse entry the overlay starts **hidden** — the opposite of
+  what the v8 note assumed.
+- The on-screen button draws the lines with **both** `drawLine.show()` **and** `drawLine.update()`
+  (`on_line_btn_clicked` `0x15652`/`0x15658`). Neither alone is enough:
+  - **show() only** (stock / v5 / v7): the first call shows the overlay before the picture is up;
+    `onCheckSignalTimeout` re-calls the handler once the video is present, but the widget is already visible,
+    so the 2nd `show()` is a no-op → never repainted over the live video.
+  - **update() only** (v8): the overlay is hidden on exit, so `update()` lands on a hidden widget → nothing.
+
+**v9 fix** (libcamera.so, reverse-only): keep `show()` at `0x1541c` and add `update()` immediately after, so the
+auto path does exactly what the button does. There is **no zero code-cave anywhere in `.text`** (0xf2a4–0x18b0c),
+so the second call is inlined over the `isUsUcRegion` dispatch at `0x15420`. This is a US unit and the overlay is
+drawn *before* that branch, so the lines show regardless of region; the US toggle-button display is preserved:
+
+| v1.1.08 offset | stock | patch | effect |
+|---|---|---|---|
+| `0x15420` | `20 46` (`mov r0,r4`) | `a0 6d` (`ldr r0,[r4,#0x58]`) | reload the `drawLine` pointer |
+| `0x15422` | `f8 f7 58 ef` (`blx isUsUcRegion`) | `f8 f7 56 ee` (`blx QWidget::update`) | **force a repaint of the guideline overlay** (the button's move) |
+| `0x15426` | `80 b1` (`cbz r0,0x1544a`) | `00 bf` (`nop`) | fall straight into the US button-show path |
+
+`0x1541c` stays stock `show()`. Net auto path on reverse entry: `drawLine.show(); drawLine.update();` then the
+unchanged US toggle-button display. The `blx` target `0xe0d0` is the same `QWidget::update` call the button uses;
+the encoding was verified by disassembling the patched binary (`objdump -M force-thumb`). Built as
+`v9-guidelines-showupdate` (= v7 + this 3-slot edit; keeps `0x1517e`/`0x15378`/`0x1540c`/`0x15418`/`0x16244`;
+`0x1541c` reverted to stock `show`), CUST_PIO.BIN md5 `ac9f33200f962320d91ef34b858f153c`, 2026-12-12. Verified
+safe: `MainWidget` (home Camera View) has **no** guideline code, so this never puts lines on the home camera view.
+In-car reverse test pending. Build: extract the v7 app tree (`unsquashfs -o 68699136`), apply the three edits
+above to libcamera.so, then `tools/repack.sh <stock> <v7 libinitial.so> <tree> <out>`.
+
 ## Parking-gated settings (Picture Adjust / camera adjust)
 
 Picture Adjust, camera adjust and Parking Assist Guide Adjust are gated on the unit being
