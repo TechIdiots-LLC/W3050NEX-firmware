@@ -93,6 +93,31 @@ attribute()`; plus `play()`/`pause()` (weak defaults, inherit). Map has no audio
   from `libdab.so` + `cm::LauncherManager::initList()`.
 - Base the final firmware on **v5**: drop `libmap.so` into the v5 app tree (replace `libdab.so`), repack → v6.
 
+## Toolchain status (2026-12-11)
+- **Qt 5.3.2 source** downloaded + extracted at WSL `/tmp/qt532/qtbase-opensource-src-5.3.2`.
+- **Headers**: generated — `include/QtCore`, `include/QtGui`, `include/QtWidgets` (syncqt ran during configure).
+- **qmake**: built OK on gcc 13 (`bin/qmake`, "QMake 3.0, Qt 5.3.2").
+- **moc**: NOT built — Qt 5.3.2 `configure` aborts on gcc 13 before writing `qconfig.h`/`qmodule.pri`, so the
+  native moc won't build without more config patching. The system moc is **5.15 → metaobject revision 8**, which
+  is **incompatible** with the device's 5.3.2 runtime (rev 7). (Metaobject OutputRevision bumped 7→8 before 5.15,
+  not a Qt6 thing as first assumed.)
+- **Decision: build the plugin with NO moc.** Our classes add no new signals/slots, so:
+  - `map::Plugin : QObject, AppPlugin` — hand-write `metaObject()` (return `&QObject::staticMetaObject` from the
+    device lib, rev 7), `qt_metacall()` (delegate to QObject), and `qt_metacast()` to answer the interface IID:
+    `if (!strcmp(s,"com.technbwin.Plugin.AppPlugin/1.0")) return static_cast<AppPlugin*>(this);` else delegate.
+    (`qobject_cast<AppPlugin*>` passes that IID to `qt_metacast`, which is revision-independent.)
+  - `map::Source : QObject, SourceInterface` — same, answering `com.technbwin.Plugin.SourceInterface/1.0`.
+  - `map::Window : cm::BaseWindow` and `map::Widget : QWidget` — **no Q_OBJECT**; just override virtuals (they
+    inherit the base metaobjects from the device `libcommon`/Qt, rev 7).
+  - `qt_plugin_instance()` → the Plugin singleton; `qt_plugin_query_metadata()` → **libdab.so's exact
+    `.qtmetadata` bytes** (objcopy them out; IID `com.technbwin.Qt.DabPlugin`, QBJS — guaranteed 5.3.2-readable).
+- **Build:** `arm-linux-gnueabihf-g++ -fPIC -shared` with `-I` the 5.3.2 headers, **link against the device's**
+  `libQt5Core/Gui/Widgets.so.5.3.2` + `libcommon.so.1.0.0` (from the extracted rootfs/app as sysroot). No static
+  Qt, no moc.
+- **Next:** reconstruct the interface headers (vtable orders above), extract libdab's metadata, write a MINIMAL
+  plugin (`mainWidget()` = solid-colour QWidget), compile/link, drop into the v5 tree replacing `libdab.so`,
+  repack → v6, flash, confirm the DAB slot opens it without crashing appman. Then the map widget.
+
 ## Build plan
 1. Finish the interface reconstruction above (headers with exact vtable order).
 2. Qt **5.3.2** cross-build: Qt 5.3.2 headers + a matching `moc`; link against the
