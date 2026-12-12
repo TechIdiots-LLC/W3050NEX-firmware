@@ -83,8 +83,12 @@ SXM = better-mapped).
 - [x] 0c — graphics proof: **CONFIRMED** — `fbtest` drew to `/dev/fb0` and was **visible on screen**. Screen =
   **800×480, 32bpp BGRA/ARGB32, double-buffered** (yoffset page-flip); 2D via **Vivante galcore**; touch =
   **`/dev/input/event3`** (goodix-ts). Full recon: [recon-2026-12-11.txt](recon-2026-12-11.txt).
-- [ ] 1  — standalone raster map widget  ← **next**
-- [ ] 2  — slot hijack + integration
+- [x] 1  — standalone raster map widget: renderer + PMTiles reader **built & host-validated**, ran on-device
+  (framebuffer contention with `appman` noted). Superseded as the *delivery* path by Phase 2 (the plugin
+  composites through `appman` — no fb fight); the render core (projection + tile blit + PMTiles reader) carries over.
+- [~] 2  — slot hijack: **`libmap.so` built + link-verified** (ARM, imports only GLIBC_2.4/2.17 ≤ device 2.30) and
+  **packed into firmware v6** (replaces the inert `libdab.so`; v5 guidelines + caution-blank preserved).
+  ← **built, pending device flash** (the riskiest flash so far — plugin loaded at boot)
 
 ## Progress log
 
@@ -221,3 +225,31 @@ own DirectFB compositor. `maptest`'s render core (projection + tile blit + PMTil
 simple plugin + libcommon; (2) set up a Qt **5.3.2** cross-build (headers + moc; link against the device's Qt
 libs as sysroot); (3) build `libmap.so` with matching metadata + the map widget; (4) install to the plugins dir
 (or `/media/flash/nvm`) and un-gate the slot. Open choice: **replace DAB vs SXM** (DAB = simpler stack).
+
+### 2026-12-12 — Phase 2 `libmap.so` built + packed into firmware v6 ✅ (unflashed)
+The minimal **Map source plugin** is built, link-verified, and repacked into a flashable image.
+
+**Plugin (`ondevice/mapplugin/`, committed).** A no-moc Qt 5.3.2 plugin that replaces the inert `libdab.so`:
+`map::Plugin`(AppPlugin) → `map::Window`(`cm::BaseWindow`) → `map::Widget`(QWidget, paints solid blue + "MAP")
++ `map::Source`. ABI reconstructed from the shipped plugins' vtables (`tw_interfaces.h`; see
+[phase2-plugin-abi.md](phase2-plugin-abi.md)). QObject hooks hand-written; `.qtmetadata` reused verbatim from
+`libdab.so`; C++ runtime static + a `compat.c` shim so the gcc-13 build imports **only GLIBC_2.4/2.17** (≤ the
+device's 2.30). `readelf`: Machine ARM, exports `qt_plugin_instance`+`qt_plugin_query_metadata`, `.qtmetadata`
+present. This first cut just proves the ABI loads + displays; the real `QPainter`+`pmtiles_reader` map replaces
+`paintEvent()` once confirmed on-device.
+
+**Firmware v6 (`tools/build-map-firmware.sh`).** Extract the **v5** app tree (all v3 + guideline + caution-blank
+patches baked in), swap `plugins/libdab.so` ← our `libmap.so` (126 652 B, *smaller* than stock libdab 155 484 B —
+no squashfs-budget risk), repack against the **stock** base with `tools/repack.sh` (regenerates all five device
+gates). Pipeline proven **content-faithful**: re-running the pack on the un-swapped v5 tree reproduces v5's file
+tree byte-for-byte (333-entry manifest identical); the only non-reproducible bytes are the squashfs `mkfs_time`
+superblock stamp + a few packing bytes, which the device never checks. Post-build re-extraction confirms
+`plugins/libdab.so` == `libmap.so` md5 and `libcamera.so`/`libinitial.so` unchanged from v5.
+
+- v6: `Documents/Pioneer-W3050NEX-firmware/v6-map-plugin/update/CUST_PIO.BIN`  md5 `ae81cdec8e34365afeba0016a217fa5e` (per-build — the squashfs `mkfs_time` stamp changes each pack; the stable identity is `libmap.so` md5 `3223cef3…`)
+- v5 (still on the test stick): md5 `e147b336500656f91b459664fae35b75`
+
+**Flash order (recommended):** flash **v5** first (reverse-guidelines; low-risk, already staged) and confirm the
+unit boots + the guidelines behave in-car. Only then flash **v6** — the riskiest test yet: `appman` `dlopen`s the
+plugin **at boot**, and the reconstructed `cm::BaseWindow` ABI is first exercised when **DAB** is selected. Keep a
+known-good image (v3/v5) + recovery ready ([RECOVERY.md](RECOVERY.md), [SAFETY.md](SAFETY.md)). Not yet flashed.
