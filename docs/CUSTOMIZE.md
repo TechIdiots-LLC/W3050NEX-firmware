@@ -356,7 +356,9 @@ stylesheet strings in libinitial (file offsets `0x2579e` and `0x25d21`) to recol
 `#070000` (length-preserving). Result: a normal boot looks fully black like v16, but a factory reset is
 recoverable — the OK button is invisible yet live, so tapping the lower-center of the black setup screen
 accepts the disclaimer (no UART). always-parked, caution text-blank, and libcamera (stock + `0x16244`=08) are
-all intact. CUST_PIO.BIN md5 `16002a119a1053486e808c4dbcee670b`. This is the recommended daily.
+all intact. CUST_PIO.BIN md5 `875d8e751d1174a2de4dbed64a9a43a3`. This is the recommended daily. (The first
+v20 build's md5 happened to contain a NUL byte, which the unit's data-check gate rejects — see
+`tools/gen_cust_md5.py`; rebuilt until null-free.)
 
 ## Parking-gated settings (Picture Adjust / camera adjust)
 
