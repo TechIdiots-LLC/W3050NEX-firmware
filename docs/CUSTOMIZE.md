@@ -325,6 +325,13 @@ recommended daily. The overlay's *look* (thickness, dashes, a yellow warning ban
 `drawLine::paintEvent` (GUI thread, renders when the button shows the lines); the graded green/yellow/red style
 with menu-adjustable corners is already what `drawLine` draws.
 
+**v17 (final) = v16 + the Parking Assist Guide setting persists.** Stock `showEvent` calls `setParkingAssit(0)`
+on reverse entry for some region codes, resetting the guide setting. v17 NOPs just that call (libcamera
+`0x15188`, keeping the `spplfctrl` call after it), so nothing in the reverse path overwrites it — only the LINE
+button writes it, so it remembers the last value across reverses and reboots. libcamera = stock + exactly two
+bytes (`0x16244`=08 pen, `0x15188`=nop nop); libcommon/libinitial still byte-identical to v3. CUST_PIO.BIN md5
+`1e8cc1758d4d2bdaa995b8612ee7209b`. This is the recommended daily.
+
 ## Parking-gated settings (Picture Adjust / camera adjust)
 
 Picture Adjust, camera adjust and Parking Assist Guide Adjust are gated on the unit being
