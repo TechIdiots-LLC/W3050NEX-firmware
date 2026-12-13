@@ -325,12 +325,15 @@ recommended daily. The overlay's *look* (thickness, dashes, a yellow warning ban
 `drawLine::paintEvent` (GUI thread, renders when the button shows the lines); the graded green/yellow/red style
 with menu-adjustable corners is already what `drawLine` draws.
 
-**v17 (final) = v16 + the Parking Assist Guide setting persists.** Stock `showEvent` calls `setParkingAssit(0)`
-on reverse entry for some region codes, resetting the guide setting. v17 NOPs just that call (libcamera
-`0x15188`, keeping the `spplfctrl` call after it), so nothing in the reverse path overwrites it — only the LINE
-button writes it, so it remembers the last value across reverses and reboots. libcamera = stock + exactly two
-bytes (`0x16244`=08 pen, `0x15188`=nop nop); libcommon/libinitial still byte-identical to v3. CUST_PIO.BIN md5
-`1e8cc1758d4d2bdaa995b8612ee7209b`. This is the recommended daily.
+**Final choice = v16 (pure stock libcamera + thicker lines only).** v17 (`0x15188` NOP so the Parking Assist
+Guide setting persists) and v18 (v3 + thick, keeping v3's `0x1517e` force-0) were both built and rejected: the
+setting value and whether the lines *draw* are decoupled on this unit (the lines only draw via the button,
+never automatically, regardless of the setting), so persisting the setting (v17) only makes the button worse
+(it toggles from the stored value → two taps once it's left "on"), and keeping the `0x1517e` patch (v18) is an
+unnecessary leftover — stock behaves identically on this unit, so keep it stock. **v16** is the clean daily:
+v3's tree (caution-blank + always-parked, byte-identical to v3) with `libcamera` = stock + exactly one byte
+(`0x16244` pen 3→8). The reverse camera is 100% stock behavior plus thicker lines. CUST_PIO.BIN md5
+`bd57c31011ff3fded20bdfa55029be50`. (v17 `1e8cc175…` and v18 `f7bb5620…` remain on disk if ever wanted.)
 
 ## Parking-gated settings (Picture Adjust / camera adjust)
 
