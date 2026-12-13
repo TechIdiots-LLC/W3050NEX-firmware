@@ -194,13 +194,59 @@ same codebase as uboot0a) contains, in order of how app-independent they are:
    fall back to the other side. (Matches the AVH-4400NEX report of lockout only after
    *repeated* failed resume attempts — finite retry budget, so recover deliberately, do
    not blindly power-cycle.)
-3. **A/B side-1**: untouched by the update; a known-good fallback target.
+3. **A/B other side**: holds the *previously flashed* firmware - **updates ping-pong between
+   the two sides** (hardware-observed over UART; see `RECOVERY.md`). `uboot0a` is never touched.
+   *(Corrected 2026-12-13. This item previously claimed "side-1 untouched by the update",
+   inferred from the package script's `*2` partition names - that inference was WRONG.)*
 4. **USB-slave ISP** (Sunplus bootROM): PC-driven hardware reflash; last resort, may need
    a reset/pin trigger + tooling, but does not depend on NAND contents.
 
 There is an `aes dec`+md5 path for the update script in the loader, but the plaintext
 script executed on hardware test #1 (reached the per-partition verify), so that path did
 not gate this firmware version.
+
+### Which side does an update write? (verified 2026-12-13)
+
+**Answer: it ping-pongs — but that rests on hardware observation, not on package code.**
+Static analysis of the package *cannot* confirm it, and naively reading the update script
+gives the **wrong** answer. What the code actually shows:
+
+| Component | Evidence |
+|---|---|
+| `main_update_script` | Writes **only** `*2`-named partitions (`erase.part uboot2/kernel2/rootfs2./spapp2.`). Zero writes to any `*1` partition, zero writes to `nvm`, and **never sets `ota_uboot12`** (no `setenv`/`saveenv` for it anywhere in the BIN). |
+| `uboot2` | Contains the string `ota_uboot12` with **16 literal-pool references — all reads**, every one loading it into `r0` and calling `getenv_ulong(name, default)` @`0xf19308` (which calls `getenv` @`0xf19290`, falling back to the default). Boot-side selection uses **static name pairs** (`kernel1`/`kernel2`, `runtime_cfg1`/`runtime_cfg2`, `ver_info1`/`ver_info2`, …), not `%d`-built names. **No write path.** |
+| `rootfs2` | Ships `/sbin/fw_setenv`, `/sbin/fw_printenv`, `/etc/fw_env.config` (env at `/dev/mtd4`, `0x10000` bytes) — so Linux *can* write the selector — but contains **no `ota_uboot12` string** and no script that references it. |
+| `spapp2` (app) | **No `ota_uboot12`, no `fw_setenv`.** |
+| `ecos2`, `kernel2` | Compressed; no raw hits (not conclusive). |
+
+So the component that *writes* `ota_uboot12` is **not in the CUST_PIO package**. The prime
+suspect is **`uboot0a`** — the first-stage/ISP loader that actually executes a USB update. It
+lives only on the device's NAND and is never shipped or overwritten by an update, which is
+exactly why no packaged binary contains the write.
+
+**The ping-pong itself is established by UART observation, and that evidence is solid:** the
+brick recovery captured `printenv` showing `ota_uboot12=1` while the *freshly flashed* bad build
+(`combined-v1`) was looping, and setting it to `2` booted the *previously* flashed good firmware
+(`[do_bootsp] ota_uboot12 = 2`, `runtime_cfg2`). Subsequent bench flashes with UART attached were
+likewise observed landing on alternating sides.
+
+> **Practical consequence:** the "other side" is **not** a permanent factory-stock fallback — it
+> holds whatever you flashed *before* the current image, and **the next flash overwrites it**. To
+> deliberately park stock on the spare side, flash **stock first, then your build** (two flashes).
+
+#### `nvm` is never reformatted on this unit
+
+`nvm` is a single 48 MB yaffs2 partition **shared by both A/B sides**, and no update touches it.
+On the NAND path `/etc/profile` mounts it with no fallback:
+
+```sh
+mount -t yaffs2 /dev/mtdblock$nvm_mtdid /media/flash/nvm     # NAND (this unit) - no fallback
+```
+
+The `mkfs` fallback that exists (`mount ext4 … || mkfs.ext2`) is on the **eMMC** branch only, which
+this unit does not take. So there is **no code path that silently factory-resets the unit** — a
+power loss cannot erase flash, and a failed mount does not reformat it.
+
 
 Risk read: a modified `spapp2` passing the updater's MD5 verify but then refusing to BOOT
 is unlikely — the package carries no runtime signatures (MD5s are used only by the
