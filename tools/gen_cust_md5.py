@@ -54,11 +54,18 @@ def cust_md5(bin_path):
 def main():
     binp = sys.argv[1]
     outp = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(binp), "CUST_PIO.md5")
+    raw = hashlib.md5(open(binp, "rb").read()).digest()
     val = cust_md5(binp)
     with open(outp, "w", newline="") as f:
         f.write(val + "\n")           # stock format: 32 hex + LF = 33 bytes
-    print(f"[*] md5(BIN)      = {hashlib.md5(open(binp,'rb').read()).hexdigest()}")
+    print(f"[*] md5(BIN)      = {raw.hex()}")
     print(f"[*] CUST_PIO.md5  = {val}  -> {outp}")
+    if 0 in raw:
+        # The app builds QString from the QByteArray md5 via a const char* path, so it TRUNCATES at
+        # the first NUL byte; our salted hash would then disagree -> "data check error" (unit rejects
+        # it BEFORE flashing). mksquashfs is non-deterministic, so just rebuild to get a null-free md5.
+        print(f"[!] WARNING: md5(BIN) contains a NUL byte (offset {raw.index(0)}). This CUST_PIO.md5 will"
+              f" likely FAIL the unit's data-check gate. REBUILD until md5(BIN) has no 00 byte.", file=sys.stderr)
 
 if __name__ == "__main__":
     main()
