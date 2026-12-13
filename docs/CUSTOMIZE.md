@@ -335,6 +335,19 @@ v3's tree (caution-blank + always-parked, byte-identical to v3) with `libcamera`
 (`0x16244` pen 3→8). The reverse camera is 100% stock behavior plus thicker lines. CUST_PIO.BIN md5
 `bd57c31011ff3fded20bdfa55029be50`. (v17 `1e8cc175…` and v18 `f7bb5620…` remain on disk if ever wanted.)
 
+**v19 (chosen) = v16 + the caution OK button made tappable again, for factory-reset safety.** The
+caution-blank (blank3, in v3–v18) hides the caution OK button via `QWidget::hide()` at libinitial `0x175ac`.
+Normal boot is fine — a 0 ms timer clears the page in ~1 frame — but a **factory reset** forces first-boot
+setup, which shows that disclaimer and **waits for the OK tap (no timer)**; with the button hidden there's
+nothing to tap, so setup sticks on a black screen (observed on the retired unit). v19 reverts `0x175ac` to
+blank2's `nop.w` (`af f3 00 80`) so the button stays present and tappable (tap the faint outline to proceed);
+the only cost is a ~1-frame faint button outline on normal boot. libinitial differs from v3 in only `0x175ac`;
+libcamera/libcommon unchanged from v16. CUST_PIO.BIN md5 `646534363fccc74d5540a2051bb55ffc`. Also note: nvm
+(`/media/flash/nvm`) is one partition **shared across both A/B firmware sides**, so a reset's "needs setup"
+state follows either side — a side-flip can't dodge it; only a side running stock (tappable caution) can
+complete setup. Menu updates write only side 2, so side 1 is normally still factory stock. Operational rule
+regardless: flash stock **before** any factory reset on a modified unit.
+
 ## Parking-gated settings (Picture Adjust / camera adjust)
 
 Picture Adjust, camera adjust and Parking Assist Guide Adjust are gated on the unit being
