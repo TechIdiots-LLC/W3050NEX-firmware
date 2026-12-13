@@ -348,6 +348,16 @@ state follows either side — a side-flip can't dodge it; only a side running st
 complete setup. Menu updates write only side 2, so side 1 is normally still factory stock. Operational rule
 regardless: flash stock **before** any factory reset on a modified unit.
 
+**v20 (refined final) = v16 + the caution OK button invisible *but* tappable.** v19 made the button tappable
+but brought back a faint grey outline. v20 keeps it tappable (`0x175ac` nop) and **recolors it black-on-black**
+so it blends into the page: the outline came from the button stylesheet `border:1px dotted #888888;…
+background-color:#1a1a1a`, and the caution page background is `rgb(7,0,0)` = `#070000`, so v20 edits those two
+stylesheet strings in libinitial (file offsets `0x2579e` and `0x25d21`) to recolor border and background to
+`#070000` (length-preserving). Result: a normal boot looks fully black like v16, but a factory reset is
+recoverable — the OK button is invisible yet live, so tapping the lower-center of the black setup screen
+accepts the disclaimer (no UART). always-parked, caution text-blank, and libcamera (stock + `0x16244`=08) are
+all intact. CUST_PIO.BIN md5 `16002a119a1053486e808c4dbcee670b`. This is the recommended daily.
+
 ## Parking-gated settings (Picture Adjust / camera adjust)
 
 Picture Adjust, camera adjust and Parking Assist Guide Adjust are gated on the unit being
