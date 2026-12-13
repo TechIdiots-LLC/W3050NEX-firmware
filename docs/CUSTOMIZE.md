@@ -356,9 +356,15 @@ stylesheet strings in libinitial (file offsets `0x2579e` and `0x25d21`) to recol
 `#070000` (length-preserving). Result: a normal boot looks fully black like v16, but a factory reset is
 recoverable — the OK button is invisible yet live, so tapping the lower-center of the black setup screen
 accepts the disclaimer (no UART). always-parked, caution text-blank, and libcamera (stock + `0x16244`=08) are
-all intact. CUST_PIO.BIN md5 `875d8e751d1174a2de4dbed64a9a43a3`. This is the recommended daily. (The first
-v20 build's md5 happened to contain a NUL byte, which the unit's data-check gate rejects — see
-`tools/gen_cust_md5.py`; rebuilt until null-free.)
+all intact. CUST_PIO.BIN md5 `875d8e751d1174a2de4dbed64a9a43a3`. (The first v20 build's md5 happened to
+contain a NUL byte, which the unit's data-check gate rejects — see `tools/gen_cust_md5.py`; rebuilt until
+null-free.) **Superseded by v21:** in-car, v20's recolor had no effect — the caution button's grey is an
+**image**, not a stylesheet. The OK button (`cm::TextButton` at `[InitialWidget+0x24]`) gets its background
+via `setImageDir` at `0x17568` in `InitialWidget::retranslateUi` (`:/generalicon/popUp/dialogue_btn_n.png`).
+**v21** NOPs that `setImageDir` so the button has no image and draws nothing (invisible), while its separate
+`setGeometry` keeps it tappable; v20's stylesheet edits are reverted. libinitial = v3 + two NOPs (`0x175ac`
+tappable, `0x17568` no-image). CUST_PIO.BIN md5 `65c93b233b93ff3b276b465bc95061c0`. This is the recommended
+daily. (If an empty image falls back to a default frame, point the image at a transparent resource instead.)
 
 ## Parking-gated settings (Picture Adjust / camera adjust)
 
