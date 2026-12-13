@@ -298,6 +298,33 @@ guideline code. Non-firmware alternative: with the `0x1517e` force-off gone, tur
 Guide on (button) persists, so even stock firmware would auto-show the lines after a reboot. In-car reverse
 test pending. Build: v7 tree, restore `0x1517e`, NOP `0x1537e` + `0x14dde`, then `tools/repack.sh`.
 
+### v12–v16 (2026-12-12) — auto-show abandoned; clean v3 baseline is the resolution
+
+v12 tried to capture appman's `qDebug` by redirecting `launcher.sh`'s stdout/stderr — failed, because appman
+reopens its own log fds (`/dev/log_main`, `/dev/console`) after launch, and production debug is disabled
+(`launcher.sh` kills `logcat`). v13 moved the `show()+update()` into `CameraIntrWidget::paintEvent` (the only
+per-reverse hook on the GUI thread) — but that's a *paint* context where the async repaint is dropped, and
+`drawLine` is full-screen so `show()` there covered and killed the toggle button. `QWidget::repaint()`/`render()`
+aren't in the PLT, and replicating `drawLine::paintEvent` (the whole overlay) doesn't fit paintEvent's space.
+
+v14/v15 hooked the **window-level** handler `CameraIntrWindow::onReverseSignalChanged` (which runs every reverse
+and reaches the overlay via `[window+0x40]`→widget→`[widget+0x58]`→drawLine). **Both crashed the unit** (black
+screen on reverse→park, restart) — v14 with `show()+update()`, v15 with `update()` only. That handler runs **off
+the GUI thread** (MCU/signal), so *any* widget call there corrupts Qt. 
+
+**Conclusion:** reverse-guideline **auto-show is not reachable by static patching** on this unit. The only
+working trigger is the on-screen **LINE button** (`on_line_btn_clicked`, a touch event = GUI thread, after the
+video is up). The only untried path is capturing `qDebug` over the UART serial console in-car.
+
+**v16 = the clean resolution.** It is v3 (caution-blank + always-parked) with `libcamera.so` reverted to **stock
+plus the single pen-width byte** (`0x16244` 3→8). All failed auto-show edits and the backwards `0x1517e`
+"default-on" (which actually forced `ParkingAssit=0`) are removed. Verified: `libcommon` byte-identical to v3
+(always-parked `@0x5f26a` present), `libinitial` identical to v3, `libcamera` = stock + 1 byte. CUST_PIO.BIN md5
+`bd57c31011ff3fded20bdfa55029be50`. Behaves like v3 with thicker lines and no setting corruption — the
+recommended daily. The overlay's *look* (thickness, dashes, a yellow warning band) can still be tuned safely in
+`drawLine::paintEvent` (GUI thread, renders when the button shows the lines); the graded green/yellow/red style
+with menu-adjustable corners is already what `drawLine` draws.
+
 ## Parking-gated settings (Picture Adjust / camera adjust)
 
 Picture Adjust, camera adjust and Parking Assist Guide Adjust are gated on the unit being
