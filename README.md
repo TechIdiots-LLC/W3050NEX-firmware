@@ -1,135 +1,142 @@
 # Pioneer DMH-W3050NEX firmware project
 
-Reverse-engineering and modification work for the Pioneer **DMH-W3050NEX** head unit
-(shared platform with **DMH-W3000NEX** and **DMH-2000NEX**).
+Reverse-engineering and modification notes for the Pioneer **DMH-W3050NEX** head unit (shared
+platform with **DMH-W3000NEX** and **DMH-2000NEX**).
 
-Primary goal: shorten/remove the **startup "CAUTION" screen**, which has no menu
-setting. Along the way this repo documents the firmware package format, the update
-mechanism, and how the device verifies an update — none of which Pioneer publishes.
+The original goal was to shorten or remove the **startup "CAUTION" screen**, which has no menu
+setting. Along the way this repo documents the firmware package format, the update mechanism, and
+how the device verifies an update — none of which Pioneer publishes.
 
 > ⚠️ **Flashing modified firmware can permanently brick the unit.** Read
-> [`docs/SAFETY.md`](docs/SAFETY.md) before doing anything with a real radio. The build
-> described here has been flashed successfully on a DMH-W3050NEX, but a bad *rebuild* can
-> still produce an image the unit rejects or won't boot — keep the untouched stock package
-> on a separate stick, and prove new builds on a spare unit where you can.
+> [`docs/SAFETY.md`](docs/SAFETY.md) before doing anything with a real radio. One unit in this
+> project was bricked and recovered only over a soldered serial console; another was locked out of
+> its own setup flow by a one-byte cosmetic patch. Both incidents are documented.
 >
-> **Use at your own risk.** Everything here is provided as-is, with no warranty (see
-> [`LICENSE`](LICENSE)). You are solely responsible for what you flash to your own hardware;
-> the authors are not liable for any damage, including a bricked device.
+> **Use at your own risk.** Everything here is provided as-is with no warranty (see
+> [`LICENSE`](LICENSE)). You are solely responsible for what you flash to your own hardware.
+
+## There are no downloads here, on purpose
+
+This repository contains **documentation and scripts only**. No Pioneer firmware, and nothing
+derived from it — no built `CUST_PIO.BIN`, no patched `.so` files — is published here or in
+releases. The tools operate on a package **you** download from Pioneer yourself.
+
+That is a deliberate choice, not an oversight:
+
+- **Copyright.** A modified `CUST_PIO.BIN` is ~157 MB of Pioneer's firmware with a few of our
+  bytes in it — a derivative work of a file obtained under their licence terms. Publishing it
+  would be straightforward unlicensed redistribution.
+- **Safety.** Some patches documented here defeat a parking-brake interlock. Explaining how to do
+  that to someone working on their own vehicle is a very different act from handing out a
+  ready-to-flash image that does it.
+- **Correctness.** Every offset changes between firmware versions and models. A prebuilt binary
+  invites blind flashing onto a base version it was never built for. Forcing you to derive the
+  values from your own file is a genuine safety check, not a formality.
+
+The useful part is reproducible anyway: **a complete build is about 20 changed bytes.**
+[`docs/DERIVING.md`](docs/DERIVING.md) shows how to find every one of them — including how to
+recover the `CUST_PIO.md5` salt from the app yourself — so you never have to trust a number in
+this repo.
+
+## Start here
+
+| If you want to… | Read |
+|---|---|
+| Understand the risks first (**do this**) | [`docs/SAFETY.md`](docs/SAFETY.md) |
+| Find every offset on **your** firmware | [`docs/DERIVING.md`](docs/DERIVING.md) |
+| Know what to change, and the one dangerous choice | [`docs/CUSTOMIZE.md`](docs/CUSTOMIZE.md) |
+| Build and flash it | [`docs/FLASHING.md`](docs/FLASHING.md) |
+| Get out of trouble | [`docs/RECOVERY.md`](docs/RECOVERY.md) |
+| Read the full teardown | [`docs/FINDINGS.md`](docs/FINDINGS.md) |
 
 ## Target / known-good facts
 
 | Item | Value |
 |------|-------|
 | Models | DMH-W3050NEX, DMH-W3000NEX, DMH-2000NEX |
-| Latest firmware | **v.2_1.1.08** (SOC `PIO_WS02_1.1.08`), binary dated 2026-07-21 |
+| Firmware analysed | **v.2_1.1.08** (SOC `PIO_WS02_1.1.08`), binary dated 2026-07-21 |
 | Package | `CUST_PIO.BIN` (157,204,480 bytes) inside the official ZIP |
-| SoC/userland | ARM 32-bit (armhf, Thumb-2), Linux + eCos dual-core; Qt UI |
+| SoC/userland | Sunplus Gemini SPHE8368; ARM 32-bit (armhf, Thumb-2), Linux 4.9 + eCos; Qt 5.3 UI |
 | Update path | USB stick (FAT32), `update/` folder at root, radio firmware-update menu |
-| Signed? | **No public-key signature.** Mostly MD5/CRC32 integrity — but `CUST_PIO.md5` is a **salted (keyed) MD5**, a weak MAC. Its salt is hardcoded in the app, so it's recoverable, not real signing (see findings) |
+| Signed? | **No public-key signature.** MD5/CRC32 integrity, plus one *salted* MD5 (`CUST_PIO.md5`) — a weak MAC whose salt is hardcoded in the app, so it is recoverable |
 
-## What's established (see [`docs/FINDINGS.md`](docs/FINDINGS.md))
+## What's established
 
 - The caution screen is a Qt widget `c20_004_startup_caution` in
-  `spapp2:/app/technbwin/plugins/libinitial.so`.
-- Its duration is a single **7000 ms** one-shot `QTimer`, armed in
-  `InitialWidget::showEvent` (file offset `0x17e3e` in that `.so`). The value `7000`
-  is used **nowhere else**; the timer fires `onTimeout` → `caution_out` (auto-dismiss).
-- A one-instruction patch changes the delay. A verified **300 ms** build is in
-  [`patches/`](patches/).
-- The update is **MD5-integrity only**. The device flashes each partition, reads it
-  back from NAND in 2 MB chunks, and compares each chunk's MD5 to a **literal in a
-  plain-text update script that is sourced without any signature/CRC check**. That
-  means a repacker that fixes those MD5 literals will be accepted by the updater.
-- **Unresolved:** whether the SoC/u-boot enforces secure boot at *runtime* (so a
-  modified `spapp2` would flash but refuse to boot). Not yet determined; this is the
-  main open risk.
+  `spapp2:/technbwin/plugins/libinitial.so`, and its duration is a single **7000 ms** one-shot
+  `QTimer` armed in `InitialWidget::showEvent`. A one-instruction patch changes it.
+- The text you see is **not** set by the uic-generated `retranslateUi` — that one only holds
+  designer placeholders. The runtime setter is `initial::InitialWidget::retranslateUi()`.
+- There is **no runtime secure boot** on the `spapp2` application partition: a modified
+  application flashes and boots normally. (This was the main open risk; flashing settled it.)
+- The unit verifies an update in **five** places, and all five must be regenerated. In the order
+  the device applies them:
+  1. **`CUST_PIO.md5`** — app-side gate, a salted hash
+     `md5(salt + QString(md5(CUST_PIO.BIN)))`. The `QString` step is Qt5 `fromUtf8`, which is
+     **not** Python's `decode('utf-8','replace')` on some byte sequences, and a `0x00` in the
+     digest truncates it outright. `tools/gen_cust_md5.py` handles both.
+  2. **GEMINI `MD5SUM`** = `md5(image[0x400:EOF])` at `0xEA` — `fix_gemini_md5.py`.
+  3. **Update-script uImage CRC32s** (header + data) — `fix_script_uimage.py`.
+  4. **37 `spapp2` chunk MD5 literals**, measured from `f1+1024` (not `f1`) — in `repack.sh`.
+  5. **GEMINI partition-table MD5** for `spapp2` — in `repack.sh`.
+
+  `tools/repack.sh` runs all of these in the correct order.
+- **Updates ping-pong between the two A/B sides.** The spare side holds whatever you flashed
+  *before* the current image, and the next flash overwrites it — it is not a permanent stock
+  fallback. See [`docs/FINDINGS.md`](docs/FINDINGS.md) "Which side does an update write?" for the
+  code-level verification, including why the update script's `*2` partition names are misleading.
+- `/media/flash/nvm` (settings, and the "setup completed" flag) is **one partition shared by both
+  sides**, is never touched by an update, and is **never auto-reformatted** on this unit. No power
+  loss or failed mount can silently factory-reset it.
+
+## Status
+
+**Working and in daily use (Dec 2026).** The startup CAUTION screen shows as a single black frame
+instead of ~7 seconds; the reverse guide lines are thicker; the parking-gated menus are reachable.
+The whole build is **20 changed bytes** across three libraries — see
+[`docs/CUSTOMIZE.md`](docs/CUSTOMIZE.md) for the table.
+
+Two incidents shaped the current guidance, and both are written up rather than quietly fixed:
+
+- **A multi-patch build bricked a unit.** `combined-v1` stacked driving-restriction and camera
+  patches on the caution mod; it flashed cleanly and then bootlooped. Cause: patching
+  `getRestrictionState()` to return 0. It does not self-heal — there is no boot-retry counter —
+  but it was **recovered over the on-board UART with no reflash** by flipping the A/B selector
+  `ota_uboot12`. [`docs/RECOVERY.md`](docs/RECOVERY.md) has the verified pinout and commands.
+  *Lesson: one patch per flash, proven on a mule.*
+- **A cosmetic patch caused a setup lockout.** Hiding the caution OK button is harmless on a normal
+  boot, but a **factory reset** shows the same disclaimer with **no timer** and waits for a tap
+  that can never happen — and since the firmware update is launched from Settings, that also
+  removes the normal way back. Use the `nop.w` variant instead
+  ([`docs/CUSTOMIZE.md`](docs/CUSTOMIZE.md) §3).
+
+Reverse-guideline **auto-show was attempted and abandoned**: it is not reachable by static patching
+on this unit, and two attempts crashed it. The investigation is preserved as an appendix in
+`CUSTOMIZE.md` so nobody repeats it.
 
 ## Layout
 
 ```
-tools/      analysis + build scripts (bash; run under WSL Ubuntu)
-analysis/   extracted data: partition table, update scripts, disassembly, verify model
-patches/    original + patched libinitial.so
-docs/       FINDINGS.md (full RE write-up), CUSTOMIZE.md, FLASHING.md,
-            SAFETY.md (brick risk), RECOVERY.md (brick post-mortem + UART console)
-dist/       built/flashable artifacts (git-ignored; not produced yet)
+docs/       SAFETY, DERIVING (how to find your own offsets), CUSTOMIZE (what to change),
+            FLASHING, RECOVERY (brick post-mortem + verified UART console), FINDINGS (teardown)
+tools/      analysis + build scripts (bash/python; run under WSL Ubuntu)
+ondevice/   small programs run on the unit itself for probing
+dist/       your build output (git-ignored)
 ```
 
-Large vendor blobs (the official ZIP, `CUST_PIO.BIN`, extracted squashfs) are
-**git-ignored** — see `.gitignore`. Keep the official package elsewhere; `docs/FINDINGS.md`
-records its exact version and checksums.
+Vendor blobs (the official ZIP, `CUST_PIO.BIN`, extracted filesystems, disassembly) are
+**git-ignored** by design — see [`.gitignore`](.gitignore), which explains what is excluded and why.
 
 ## Toolchain
 
-Analysis runs in WSL (Ubuntu 24.04): `unsquashfs` (squashfs-tools), `binutils-multiarch`
-(ARM `objdump`), `xxd`, `dd`, `md5sum`. From Windows, invoke with
+Analysis runs in WSL (Ubuntu 24.04): `squashfs-tools`, `binutils-multiarch` (ARM `objdump`),
+`xxd`, `dd`, `md5sum`, `python3`. From Windows, invoke with
 `MSYS_NO_PATHCONV=1 wsl -u root -- bash <script>` and pass `/mnt/c/...` paths.
-
-## Status
-
-**Working and flashed on hardware (Dec 2026).** The startup CAUTION screen has been fully
-customized on a real DMH-W3050NEX running v1.1.08: the warning now shows as a **completely
-black screen for a single frame** instead of ~7 seconds — the auto-dismiss timer is set to
-0 ms, the warning text is blanked, and the OK button is hidden. The update flashed normally
-(progress bar → reboot → working UI), which also proves there is **no runtime secure boot**
-on the `spapp2` application partition.
-
-### A later multi-patch build bricked a unit — recovered over UART
-
-A separate `combined-v1` build — which stacked driving-restriction and camera patches on top of
-the caution customization — flashed cleanly but **bootloops**. Static RE pinned the cause on the
-`getRestrictionState()→return 0` patch (forcing all driving restrictions off globally, a state
-the app's init path can't tolerate). It **does not self-heal** (there is no boot-retry counter),
-but it was **recovered over the on-board UART console with no reflash**: interrupt U-Boot, flip the
-A/B boot selector (`ota_uboot12`) to the side that still held good firmware, `saveenv`,
-power-cycle. See [`docs/RECOVERY.md`](docs/RECOVERY.md) for the confirmed procedure, the UART
-console pinout, the recovery decision tree, and bench-power notes. **Lesson: one patch per flash,
-proven on a mule** — never batch behavioural patches onto a daily driver. The caution-only builds
-(`-0ms-blank2/3`) are unaffected and boot fine.
-
-### The hard part: five integrity checks
-
-The package is not cryptographically signed, but the unit verifies it in five places and
-**every one must be regenerated** or the update is rejected before it flashes. In the order
-the device applies them (app first, then bootloader):
-
-1. **`CUST_PIO.md5`** — app-side gate (`mcuupdate::checkMd5sum`). A *salted* hash:
-   `md5("Techwinsz#*0825" + QString(md5(CUST_PIO.BIN)))`. The `QString()` step is Qt5
-   `fromUtf8`, which is **not** the same as Python's `decode('utf-8','replace')` on some
-   bytes — `tools/gen_cust_md5.py` reproduces Qt exactly. A wrong value gives "data check
-   error" during "Reading…". (`checkSignature` is just a `PIO_ISP_image`/`PIO_WS02`
-   version-string check and passes unchanged.)
-2. **GEMINI `MD5SUM`** = `md5(image[0x400:EOF])` at header offset `0xEA` — `fix_gemini_md5.py`.
-3. **"main update script" uImage CRC32** (header + data) — `fix_script_uimage.py`.
-4. **37 `spapp2` chunk MD5 literals**, measured from `f1+1024` (not `f1`) — in `repack.sh`.
-5. **GEMINI partition-table MD5** for `spapp2` at `0xFA0` — in `repack.sh`.
-
-`tools/repack.sh` runs all of these in the correct order.
-
-### Caution-screen customization
-
-Three independent edits to `spapp2:/technbwin/plugins/libinitial.so`, documented with exact
-offsets in [`docs/CUSTOMIZE.md`](docs/CUSTOMIZE.md):
-
-- **Timer** — `MOVW r1,#7000` → any value (`0` = instant). `tools/patch.sh`.
-- **Blank the warning text** — NOP the two `InitialWidget::retranslateUi` `setText` calls.
-- **Hide the OK button** — replace its `setText` with `QWidget::hide()`.
-
-Built variants live in `patches/` (`libinitial.patched-0ms`, `-300ms`, `-0ms-blank2`,
-`-0ms-blank3`). The flashed "fully black" build uses `-0ms-blank3`.
-
-The full teardown and the four failed attempts that uncovered each gate are in
-[`docs/FINDINGS.md`](docs/FINDINGS.md). Before flashing anything, read
-[`docs/FLASHING.md`](docs/FLASHING.md) and [`docs/SAFETY.md`](docs/SAFETY.md), and keep the
-untouched stock 1.1.08 package as a re-flash baseline.
 
 ## License
 
-The original work in this repository — the scripts in `tools/` and the documentation in
-`docs/` — is released under the [MIT License](LICENSE).
+The original work in this repository — the scripts in `tools/` and the documentation in `docs/` —
+is released under the [MIT License](LICENSE).
 
-This project is **not affiliated with or endorsed by Pioneer.** It documents
-reverse-engineering of firmware the device owner already possesses, for interoperability and
-personal customization. No Pioneer firmware, or code derived from it, is included or
-distributed here: the tools operate on a `CUST_PIO.BIN` that you supply yourself.
+This project is **not affiliated with or endorsed by Pioneer.** It documents reverse-engineering of
+firmware the device owner already possesses, for interoperability and personal customization.
