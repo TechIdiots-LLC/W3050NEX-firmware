@@ -179,10 +179,15 @@ is the first that should get past `source`.
 
 ## Recovery architecture (2026-12-08, from stock U-Boot strings)
 
-SoC is **Sunplus** ("sunplus usb slave isp ok flag"). The update writes ONLY the
-"2" side; `uboot0a` (primary bootloader) and the entire "1" side are never touched,
-so there is always an untouched bootloader + full system. Stock U-Boot (in uboot2,
-same codebase as uboot0a) contains, in order of how app-independent they are:
+SoC is **Sunplus** ("sunplus usb slave isp ok flag"). `uboot0a` (the primary bootloader)
+is never touched by an update, so there is always an untouched first-stage loader.
+**Updates ping-pong between the two A/B sides**, so the spare side holds the image you
+flashed *before* the current one — it is not a permanent factory-stock fallback, and the
+next flash overwrites it. (An earlier revision of this document claimed the update "writes
+ONLY the 2 side" and that side 1 is never touched; that was inferred from the update
+script's `*2` partition names and is **wrong** — see "Which side does an update write?"
+below.) Stock U-Boot (in uboot2, same codebase as uboot0a) contains, in order of how
+app-independent they are:
 
 1. **Bootloader USB recovery**: `fatload $isp_if $isp_dev 0x%x /ISPBOOOT.BIN 0x%x 0x%x`
    — U-Boot itself loads `/ISPBOOOT.BIN` from a USB/SD root. Runs from uboot0a, so it
