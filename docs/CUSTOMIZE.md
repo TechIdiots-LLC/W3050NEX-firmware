@@ -1,102 +1,208 @@
-# Customizing the startup CAUTION screen
+# Customizing the firmware
 
-All three edits are to one file, `spapp2:/technbwin/plugins/libinitial.so`, and all are
-reversible. After editing the `.so` you must rebuild the image with `tools/repack.sh`, which
-regenerates every integrity check (see [FINDINGS.md](FINDINGS.md) / [FLASHING.md](FLASHING.md)).
+This is the recipe. It assumes you have already extracted the application filesystem and
+**re-derived your own offsets** — if you haven't, start with [`DERIVING.md`](DERIVING.md), which
+shows how to find every value below (including the `CUST_PIO.md5` salt) on your own firmware.
 
-> **Offsets below are for firmware v1.1.08.** They *will* differ on other versions. Re-derive
-> them from your own `libinitial.so` (symbols are present; it is not fully stripped) with
-> `objdump -d`. The function names to look for are listed with each edit.
+> **Offsets below are for firmware v1.1.08 on a DMH-W3050NEX.** They *will* differ on other
+> versions and models. Treat them as worked examples, not as values to copy.
 
-## The two functions involved
+## What a finished build looks like
 
-- `initial::InitialWidget::showEvent(QShowEvent*)` — arms the one-shot dismiss timer.
-- `initial::InitialWidget::retranslateUi()` — the **real** text populater. It switches the
-  stacked widget to the caution page, sets the palette/font, then calls the unit's custom
-  `Translator::translate(int)` → `QLabel::setText` for the title and the multi-line warning
-  body, and `cm::TextButton::setText` for the OK button.
+The build running on the author's unit ("v16" in the history below) is **20 changed bytes**
+across three libraries in `spapp2`. Everything else in the 157 MB package is byte-for-byte stock:
 
-Note: the uic-generated `Ui_c20_004_startup_caution::retranslateUi(QWidget*)` only sets
-*designer placeholder* text and is overwritten at runtime by the function above — patching it
-does nothing visible. This cost a flash to discover.
+| File | Bytes | Offset (v1.1.08) | Stock → patched | Effect |
+|---|---|---|---|---|
+| `technbwin/plugins/libinitial.so` | 4 | `0x17e3e` | `41 f6 58 31` → `40 f2 00 01` | Caution timer `7000` ms → `0` ms |
+| | 4 | `0x17442` | `fc f7 dc ed` → `af f3 00 80` | NOP the title `setText` |
+| | 4 | `0x1752c` | `fc f7 66 ed` → `af f3 00 80` | NOP the body `setText` |
+| | 1 | `0x175ae` | `50` → `ac` | Retarget the OK button's `blx` → `QWidget::hide` |
+| `technbwin/plugins/libcamera.so` | 1 | `0x16244` | `03` → `08` | Reverse guide-line pen width 3 → 8 |
+| `technbwin/lib/libcommon.so.1.0.0` | 6 | `0x5f26a` | `81 65 e6 f7 94 bf` → `02 21 81 65 81 e7` | Report "always parked" |
+
+Net effect: the startup CAUTION screen is a single black frame instead of ~7 seconds, the reverse
+guide lines are thicker, and the parking-brake-gated menus (Picture Adjust, Dimmer, camera adjust)
+are reachable.
+
+**Read §3 before you reproduce the `0x175ae` row.** That one byte carries a real lockout hazard,
+and most people should choose differently.
+
+---
 
 ## 1. Timer duration (how long the screen shows)
 
-`showEvent` arms a `QTimer` with `MOVW r1,#7000` (7000 ms) just before `QTimer::start(int)`.
+`initial::InitialWidget::showEvent` arms a one-shot `QTimer` with `MOVW r1,#7000` just before
+`QTimer::start(int)`.
 
 | v1.1.08 file offset | stock bytes | meaning |
 |---|---|---|
 | `0x17e3e` | `41 f6 58 31` | `movw r1, #7000` |
 
-Change the immediate to anything (`0` dismisses on the next event-loop tick — a single-frame
-blink; `300` leaves a brief readable glimpse). Use `tools/patch.sh <ms>`, which encodes the
-Thumb-2 `MOVW` T3 immediate and writes the four bytes. `7000` appears nowhere else in the
-module, so this is the only timer edit.
+Change the immediate to anything: `0` dismisses on the next event-loop tick (a single-frame
+blink), `300` leaves a brief readable glimpse. `tools/patch.sh <ms>` encodes the Thumb-2 `MOVW`
+T3 immediate and writes the four bytes. `7000` appears nowhere else in the module, so this is the
+only timer edit.
+
+**This edit alone is the safe, reversible 90% of the mod.** If you only want the screen gone
+quickly, stop here — everything below is cosmetic polish with more risk attached.
 
 ## 2. Blank the warning text
 
-In `InitialWidget::retranslateUi`, NOP the two `QLabel::setText` calls (title + warning body).
-The labels then come up empty on the page's dark `rgb(7,0,0)` background.
+In `initial::InitialWidget::retranslateUi`, NOP the two `QLabel::setText` calls. The labels then
+come up empty on the page's dark `rgb(7,0,0)` background.
 
 | v1.1.08 file offset | stock call | patch |
 |---|---|---|
-| `0x17442` | `blx QLabel::setText` (title) | `nop.w` = `f3 af 80 00` |
-| `0x1752c` | `blx QLabel::setText` (warning body) | `nop.w` = `f3 af 80 00` |
+| `0x17442` | `blx QLabel::setText` (title) | `nop.w` = `af f3 00 80` |
+| `0x1752c` | `blx QLabel::setText` (warning body) | `nop.w` = `af f3 00 80` |
 
-The `Translator::translate` calls and the `QString` create/destroy around them are left in
-place (harmless), so there is no leak or crash — the text simply never gets set.
+The `Translator::translate` calls and the `QString` create/destroy around them are left in place
+(harmless), so there is no leak or crash — the text simply never gets set.
 
-## 3. Hide the OK button (fully black page)
+> Patching the uic-generated `Ui_c20_004_startup_caution::retranslateUi` instead does **nothing
+> visible**; it only sets designer placeholder text. This cost a flash to discover — see
+> [`DERIVING.md`](DERIVING.md) §5.
 
-Blanking the button's text (`0x175ac`) leaves its grey outline. To remove it entirely, replace
-that `cm::TextButton::setText` call with `QWidget::hide()` — the button pointer is already in
-`r0` at that instruction (`mov r0, r5`).
+## 3. The OK button — pick one of three, and understand the trade
 
-| v1.1.08 file offset | stock call | patch |
-|---|---|---|
-| `0x175ac` | `blx cm::TextButton::setText` (`0x15050`) | `blx QWidget::hide` (`0x15108`) = `fd f7 ac ed` |
+Blanking the text in §2 leaves the button's grey background visible. What you do about that is a
+**single 4-byte instruction** at `0x175ac`, and the three options have very different consequences:
 
-Encoding a `blx` to a different target is address-dependent (Thumb-2 BL/BLX T2). Use
-`tools/thumb_blx.py <src_vaddr> <target_vaddr>` to get the four bytes; it self-validates
-against two real calls in the binary before printing. Find `QWidget::hide`'s PLT address in
-your `.so` with `objdump -d libinitial.so | grep QWidget4hideEv@plt`.
+| Option | Bytes at `0x175ac` | Normal boot | After a factory reset |
+|---|---|---|---|
+| **Leave stock** | `fd f7 50 ed` (`blx setText`) | Button reads "OK" | ✅ Fine |
+| **`nop.w`** — *recommended* | `af f3 00 80` | Blank grey button, ~1 frame | ✅ **Fine — still tappable** |
+| **`hide`** | `fd f7 ac ed` (`blx QWidget::hide`) | Fully black, ~1 frame | ⚠️ **Setup cannot be completed** |
 
-**Trade-off:** hiding the button also removes its tap-to-dismiss (`onCautionOked`), so the
-screen then relies solely on the timer. With a 0 ms timer that is moot (it clears instantly),
-but do not combine "hide the button" with a disabled/removed timer, or the page can never be
-dismissed — and because the USB firmware update is launched from the unit's Settings menu, a
-page that never clears can lock you out of the only menu you'd use to re-flash.
+### ⚠️ The factory-reset lockout
 
-## Rebuild
+Hiding the button also removes its tap-to-dismiss. On a normal boot that is harmless — the 0 ms
+timer clears the page in about one frame. But a **factory reset** forces the first-boot setup
+flow, which shows this same disclaimer and **waits for the OK tap with no timer at all**. With the
+button hidden there is nothing to tap, so setup sticks on a black screen forever.
 
+That matters more than it sounds, because **the USB firmware update is launched from the unit's
+own Settings menu**, and you cannot reach Settings until setup completes. So the lockout also
+removes the normal way to re-flash stock. This happened to a real unit in this project.
+
+**If you flash the `hide` variant, the operational rule is: flash stock *before* any deliberate
+factory reset.** And know your recovery options first — see [`RECOVERY.md`](RECOVERY.md).
+
+### Why `nop.w` is the right default
+
+It keeps the button present and tappable while blanking its label, so a factory reset is still
+recoverable by tapping the lower-centre of the screen. The only cost is a faint grey button for
+roughly one frame on a normal boot.
+
+Two attempts to get *both* (invisible **and** tappable) both failed on hardware, so don't repeat
+them: recolouring the button's stylesheet had no effect because the grey is an **image**, not CSS;
+and NOP-ing the image assignment (`setImageDir` at `0x17568`) still left a grey button, because
+`cm::TextButton` draws a default grey when it has no image. See the history appendix.
+
+### Encoding the `hide` variant
+
+Retargeting a `blx` is address-relative, so **never copy the bytes** — re-encode them:
+
+```sh
+tools/thumb_blx.py <src_vaddr> <target_vaddr>
+# find the target:
+objdump -d libinitial.so | grep QWidget4hideEv@plt
 ```
-# edit a copy of libinitial.so (extracted via tools/extract.sh), then:
+
+`thumb_blx.py` self-validates against two real `blx` calls in the same binary before printing.
+
+## 4. Reverse camera guide lines (optional)
+
+One byte in `spapp2:/technbwin/plugins/libcamera.so`. It runs only in the reverse camera view, so
+it cannot affect boot.
+
+| v1.1.08 file offset | stock | patch | effect |
+|---|---|---|---|
+| `0x16244` | `03` (`movs r1,#3`) | `08` (`movs r1,#8`) | `drawLine::paintEvent`: QPen width 3 → 8 — thicker guide lines |
+
+Edit `libcamera.so` **in the app tree** before repacking (`repack.sh` only overlays
+`libinitial.so`). Only the immediate byte changes, so there is nothing to re-encode.
+
+The overlay itself — the graded green/yellow/red zones with menu-adjustable corners — is what
+`drawLine::paintEvent` already draws, and its *look* (thickness, dashes, an extra warning band)
+can be tuned safely there. It runs on the GUI thread whenever the on-screen LINE button shows the
+lines.
+
+> **The lines cannot be made to appear automatically.** Making the overlay auto-show on every
+> reverse is **not reachable by static patching** on this unit; the only working trigger is the
+> on-screen LINE button. Seven builds were spent proving this — two of them crashed the unit. If
+> you are tempted, read the history appendix first and save yourself the trips to the car.
+
+## 5. Always-parked (optional)
+
+Picture Adjust, Dimmer, camera adjust and Parking Assist Guide Adjust are gated on the unit being
+**parked**.
+
+**Try the free option first:** the unit honours the physical **light-green parking-brake wire** —
+grounding it unlocks those menus, no firmware change at all. (Reverse *view* is a separate signal,
+the reverse/back-up line, not the parking brake.)
+
+If you want it in firmware, patch the narrow cache:
+
+| File | v1.1.08 offset | stock | patch |
+|---|---|---|---|
+| `technbwin/lib/libcommon.so.1.0.0` | `0x5f26a` | `81 65 e6 f7 94 bf` | `02 21 81 65 81 e7` |
+
+`cm::T4TransferStation::onParkingStateChanged` then always caches 2 ("parked"), which is the input
+`getRestrictionState` reads.
+
+> ### ⚠️ Never patch `getRestrictionState()` to return 0
+>
+> That is the broad "nothing is restricted" override, and it **bootloops the unit**. It is the
+> patch that bricked `combined-v1` and required UART recovery — see [`RECOVERY.md`](RECOVERY.md).
+> The narrow cache patch above is safe; the global override is not.
+>
+> Note this patch defeats a safety interlock (video playback while driving). That is your call to
+> make on your own vehicle, but it is a different category of change from the caution screen.
+
+## 6. Rebuild
+
+```sh
+# app_tree = the unsquashfs'd spapp2 root (see DERIVING.md §2)
 tools/repack.sh <stock CUST_PIO.BIN> <edited libinitial.so> <app_tree_dir> dist/build
 ```
 
-`repack.sh` rebuilds the squashfs (LZO 32K, within the ~288-byte budget), fixes the 37 chunk
-hashes, the partition-table MD5, the script-uImage CRCs, the GEMINI `MD5SUM`, and generates
-`CUST_PIO.md5`. Validate with the scripts in `tools/`, then copy `dist/build/update/` to a
-FAT32 stick root.
+`repack.sh` rebuilds the squashfs (LZO 32K, within the ~288-byte budget), then regenerates all
+five integrity gates in the required order: the 37 chunk hashes, the partition-table MD5, both
+script-uImage CRC32s, the GEMINI `MD5SUM`, and `CUST_PIO.md5`.
 
-## Reverse camera guidelines (optional)
+Then check the result before you copy it anywhere:
 
-Two one-shot byte edits to `spapp2:/technbwin/plugins/libcamera.so` (delta-0, so file offset
-== vaddr on v1.1.08). Both run **only in the reverse camera view**, so they cannot affect boot.
-Verified against the stock library by disassembly.
+```sh
+md5sum dist/build/update/CUST_PIO.BIN      # must contain no 00 byte — see below
+```
 
-| v1.1.08 file offset | stock bytes | patch | effect |
-|---|---|---|---|
-| `0x1517e` | `0d d8` (`bhi.n`) | `00 bf` (`nop`) | `CameraIntrWidget::showEvent`: NOP the "US destination" skip-branch so `setParkingAssit(0,true)` runs on every reverse entry → **guidelines default ON** (the on-screen top-left button still turns them off for that session). |
-| `0x16244` | `03 21` (`movs r1,#3`) | `05 21` (`movs r1,#5`) | `drawLine::paintEvent`: QPen width 3 → 5 → **thicker guideline lines**. |
+> **If `tools/gen_cust_md5.py` warns about a NUL byte, rebuild.** When `md5(CUST_PIO.BIN)`
+> contains a `0x00`, the unit's `QString` truncates at it and the package is rejected with "data
+> check error" however correct your maths is. `mksquashfs` stamps a build time into the
+> superblock, so every rebuild produces a different digest — one or two retries always clears it.
 
-Apply these to `libcamera.so` **inside the app tree before `repack.sh`** (repack only overlays
-`libinitial.so`, so edit `libcamera.so` in the tree yourself; everything else stays stock). Do
-**not** also add the `getRestrictionState→0` edit — that one bootloops (see [RECOVERY.md](RECOVERY.md)).
+Copy `dist/build/update/` to the root of a FAT32 stick, then follow
+[`FLASHING.md`](FLASHING.md). **Read [`SAFETY.md`](SAFETY.md) first.**
 
-Built + flashed as the `blank3-cam` build (2026-12-10): caution-blank3 + these two edits, on an
-otherwise byte-faithful stock tree. Thicker lines **confirmed** in Picture Adjust; default-on is
-reverse-only and pending an in-vehicle reverse check.
+---
+
+# Appendix: the reverse-guideline investigation (v5–v21)
+
+What follows is the unedited working record of trying to make the reverse guide lines auto-show,
+and of trying to get an invisible-but-tappable caution button. Both were ultimately **abandoned**,
+and the conclusions are already folded into §3 and §4 above.
+
+It is kept because the dead ends are the useful part: each entry says what was tried, what the
+unit actually did, and why the idea was wrong. Two of these builds crashed the unit and one
+produced the factory-reset lockout. Read it before attempting anything in this area.
+
+The starting point for the sequence was a two-edit `libcamera.so` patch — `0x1517e` (`0d d8` →
+`00 bf`, intended as "guidelines default ON") and `0x16244` (pen width) — that was built and
+flashed as `blank3-cam` on 2026-12-10. The thickness worked; the default-on did not, and the
+reason it did not is where the story starts. **The `0x1517e` edit is now known to be backwards**
+(it actually forces `ParkingAssit=0`) and is not in any current build.
 
 ### v5 correction (in-car test 2026-12-11) — the two edits above only hit the *settings* path
 
@@ -366,17 +472,3 @@ via `setImageDir` at `0x17568` in `InitialWidget::retranslateUi` (`:/generalicon
 tappable, `0x17568` no-image). CUST_PIO.BIN md5 `65c93b233b93ff3b276b465bc95061c0`. This is the recommended
 daily. (If an empty image falls back to a default frame, point the image at a transparent resource instead.)
 
-## Parking-gated settings (Picture Adjust / camera adjust)
-
-Picture Adjust, camera adjust and Parking Assist Guide Adjust are gated on the unit being
-**parked**. Two ways in:
-
-- **Just set the parking brake** (recommended, no firmware). The unit honours the physical
-  **light-green parking-brake wire** — grounding it (brake "on") unlocks those menus. Confirmed
-  on the bench by grounding that wire. (Reverse *view* is a separate signal — the reverse/back-up
-  line — not the parking brake.)
-- **Firmware "always parked"** (optional, not used here): make the unit always report parked —
-  `mcu::McuService::parkingState()` @ `libmcuservice.so` `0x1b00c` → return 2 (clean 4-byte
-  `movs r0,#2; bx lr`), and/or `cm::T4TransferStation::onParkingStateChanged` @ `libcommon.so`
-  `0x5f26a` → always cache 2 (feeds `getRestrictionState` a "parked" input). **Never** use
-  `getRestrictionState→0` — that is the broad override that bricked `combined-v1`.
