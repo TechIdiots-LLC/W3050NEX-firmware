@@ -93,6 +93,13 @@ fixed this unit) or reflash the app partition — model-correct, no gamble.
 
 ### The header
 
+Take the top cover off and the whole mainboard is exposed — no shielding to remove, no need to
+unplug the display. The board marking is `TM022F2312N3` (visible at the left of the overview
+below), and the debug pads are the small two-column cluster just right of the display-flex
+connector, roughly in the middle of the board:
+
+![DMH-W3050NEX mainboard, top cover removed — the UART debug pads are the two-column cluster just right of the display FFC connector](images/board-overview.jpg)
+
 A cluster of silkscreen-labeled pads next to the display-flex (FFC) connector, right-of-centre
 on the board. Two UARTs are broken out. The photo below is from the actual unit (rotated so the
 silkscreen reads upright):
@@ -128,6 +135,12 @@ M_CLK o   o
   power pin): before connecting, power the adapter from USB alone and measure its **`TXD`→`GND`
   at idle = ~3.3 V, not ~5 V**. A plain CP2102 board is 3.3 V logic by design; a selectable-level
   adapter (e.g. DSD TECH SH-U07A) must have its jumper on **3.3 V**.
+
+  ![USB-TTL adapter with a selectable level jumper — it must be set to 3V3, not 5V0, before it goes anywhere near the board](images/uart-adapter-3v3.jpg)
+
+  On the adapter used here the jumper block selects between `5V0` and `3V3`; the silkscreen on the
+  reverse names the pins (`GND`, `TXD`, `RXD`, `VCC`). Check it with a meter anyway — measure the
+  adapter's own `TXD`→`GND` at idle before connecting, and expect ~3.3 V.
 - Phase 1 (capture the log — receive only, safest, two wires):
   - `S_TX` → adapter **RX**
   - `GND` → adapter **GND** (shared ground is mandatory: the unit is powered by the harness,
@@ -135,6 +148,11 @@ M_CLK o   o
   - Leave adapter **TX and VCC disconnected.**
 - Phase 2 (type commands): also wire adapter **TX** → `S_RX`.
 - Solder thin wires to `S_TX`/`S_RX`/`GND` for a stable link; hand-held probes drop out.
+
+![Three jumper wires landed on the SoC console pads — S_TX, S_RX and GND; the adapter's VCC stays disconnected](images/uart-wired.jpg)
+
+Three wires is all it takes, and the adapter's **VCC stays disconnected** — the unit is powered
+from its own harness, and the only shared connection you need is ground.
 
 ### Terminal
 
