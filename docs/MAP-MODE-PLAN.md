@@ -145,7 +145,7 @@ GPS (`libgpsservice`) and DirectFB compositing are **Phase 2** (DirectFB **1.6.3
 - Built **`tools/build-pmtiles.py`** — generic (tilejson/template + bbox + zoom range → PMTiles v3; disk-cached,
   parallel, dedups identical tiles). Needs the `pmtiles` pip pkg (WSL venv `/root/pmenv`).
 - Test dataset generated & verified: **New England z5–9, 221 tiles, 23.5 MB** →
-  `Documents/Pioneer-W3050NEX-firmware/map-data/newengland-z5-9.pmtiles` (bbox `-73.8,40.9,-66.8,47.5`). Tiles
+  `map-data/newengland-z5-9.pmtiles` in the local build area (bbox `-73.8,40.9,-66.8,47.5`). Tiles
   round-trip and are byte-identical to the server.
 - **PMTiles layout the C reader must handle** (from this file): `tile_type=PNG`, `tile_compression=NONE` (tiles
   are raw PNG — just decode), `internal_compression=GZIP` (reader must gunzip the directory), root dir @127
@@ -246,7 +246,7 @@ tree byte-for-byte (333-entry manifest identical); the only non-reproducible byt
 superblock stamp + a few packing bytes, which the device never checks. Post-build re-extraction confirms
 `plugins/libdab.so` == `libmap.so` md5 and `libcamera.so`/`libinitial.so` unchanged from v5.
 
-- v6: `Documents/Pioneer-W3050NEX-firmware/v6-map-plugin/update/CUST_PIO.BIN`  md5 `ae81cdec8e34365afeba0016a217fa5e` (per-build — the squashfs `mkfs_time` stamp changes each pack; the stable identity is `libmap.so` md5 `3223cef3…`)
+- v6 (`v6-map-plugin` build): `update/CUST_PIO.BIN` md5 `ae81cdec8e34365afeba0016a217fa5e` (per-build — the squashfs `mkfs_time` stamp changes each pack; the stable identity is `libmap.so` md5 `3223cef3…`)
 - v5 (still on the test stick): md5 `e147b336500656f91b459664fae35b75`
 
 **Flash order (recommended):** flash **v5** first (reverse-guidelines; low-risk, already staged) and confirm the
