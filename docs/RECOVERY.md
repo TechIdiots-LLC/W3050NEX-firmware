@@ -213,7 +213,9 @@ Key points:
   (`usb start` → `fatload` the known-good image → `nand erase.part`/`nand write` the `spappN`
   partition), or do a normal menu update once any good side boots.
 - The dormant bad side is harmless; a later normal USB menu update overwrites it and restores a
-  clean A/B. (Updates ping-pong between the two sides.)
+  clean A/B. (Flashing was *observed* to alternate between the sides — the mechanism is
+  unconfirmed; see [`FINDINGS.md`](FINDINGS.md) "Which side does an update write?". Verify with
+  `printenv ota_uboot12` rather than assuming.)
 
 ---
 
