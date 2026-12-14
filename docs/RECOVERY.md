@@ -136,11 +136,12 @@ M_CLK o   o
   at idle = ~3.3 V, not ~5 V**. A plain CP2102 board is 3.3 V logic by design; a selectable-level
   adapter (e.g. DSD TECH SH-U07A) must have its jumper on **3.3 V**.
 
-  ![USB-TTL adapter with a selectable level jumper — it must be set to 3V3, not 5V0, before it goes anywhere near the board](images/uart-adapter-3v3.jpg)
+  ![The adapter's voltage selector with the jumper seated on 3V3 — the position it must be in before the adapter goes near the board](images/uart-adapter-3v3.jpg)
 
-  On the adapter used here the jumper block selects between `5V0` and `3V3`; the silkscreen on the
-  reverse names the pins (`GND`, `TXD`, `RXD`, `VCC`). Check it with a meter anyway — measure the
-  adapter's own `TXD`→`GND` at idle before connecting, and expect ~3.3 V.
+  On the adapter used here the jumper block selects between `1V8`, `2V5`, `3V3` and `5V0`; above
+  it is shown on **`3V3`**, which is where it has to be. The silkscreen also names the pins
+  (`GND`, `TXD`, `RXD`, `VCC`). Check with a meter anyway — measure the adapter's own `TXD`→`GND`
+  at idle before connecting, and expect ~3.3 V.
 - Phase 1 (capture the log — receive only, safest, two wires):
   - `S_TX` → adapter **RX**
   - `GND` → adapter **GND** (shared ground is mandatory: the unit is powered by the harness,
