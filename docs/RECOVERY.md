@@ -149,10 +149,18 @@ M_CLK o   o
 - Phase 2 (type commands): also wire adapter **TX** → `S_RX`.
 - Solder thin wires to `S_TX`/`S_RX`/`GND` for a stable link; hand-held probes drop out.
 
-![Three jumper wires landed on the SoC console pads — S_TX, S_RX and GND; the adapter's VCC stays disconnected](images/uart-wired.jpg)
+Three wires is all it takes. These two shots are the same link from both ends, so each colour can
+be followed straight through — the adapter's case silkscreen names its pins, and only three of its
+four conductors go anywhere near the head unit:
 
-Three wires is all it takes, and the adapter's **VCC stays disconnected** — the unit is powered
-from its own harness, and the only shared connection you need is ground.
+![Adapter end — the silkscreen names each pin, showing which coloured conductor sits on VCC, TXD, RXD and GND](images/uart-adapter-wiring.jpg)
+
+![Board end — the same three colours landed on the S_TX, S_RX and GND pads](images/uart-wired.jpg)
+
+**`VCC` is not used.** The unit is powered from its own harness; the only connection the two sides
+must share is ground, and feeding power in from the adapter is a good way to damage something.
+`TX`/`RX` cross over as usual: adapter `TXD` → board `S_RX`, adapter `RXD` → board `S_TX`. If you
+get no output, swap those two — harmless, and the usual fix.
 
 ### Terminal
 
