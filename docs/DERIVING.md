@@ -344,4 +344,5 @@ Re-read [`SAFETY.md`](SAFETY.md). Then confirm, for your own build:
       within a few hundred bytes, so there is almost no slack.
 - [ ] All five gates in §9 reproduce the **stock** values when run against the stock file.
 - [ ] `md5(CUST_PIO.BIN)` of your build contains no `0x00` byte.
-- [ ] You have the untouched stock package on a second stick.
+- [ ] You have the untouched stock package, and you have decided whether to flash it first so
+      the spare A/B side holds stock ([`SAFETY.md`](SAFETY.md) "Recovery").

@@ -8,14 +8,18 @@ you are looking for a download, there isn't one, and [`../README.md`](../README.
 
 Caution-screen builds made this way have been flashed successfully on a real DMH-W3050NEX, so
 runtime secure boot is ruled out for `spapp2`. A bad *rebuild* can still produce an image the unit
-rejects or won't boot — keep the untouched stock package on a second stick, and prove new builds
-on a spare unit where you can.
+rejects or won't boot. Your real safety net is **which image sits on the spare A/B side** (see
+"Which side did it write?" below), not a spare USB stick — a stick only helps while the unit still
+reaches Settings, and if it does, you can re-flash stock from any stick. Prove new builds on a
+spare unit where you can.
 
 ## Pre-flight
 
 1. On the radio, note the current firmware (Settings → System → Firmware Information) and back up
    your settings (EQ, camera, steering-wheel mapping) — an update may reset them.
-2. Keep the **unmodified** official package on a second USB stick as a recovery baseline.
+2. Have the **unmodified** official package to hand (re-download it from Pioneer if need be). If
+   you want it as a fallback the unit can actually boot into, flash **stock first, then your
+   build** — see "Which side did it write?" below.
 3. Confirm your build is sane:
 
 ```sh

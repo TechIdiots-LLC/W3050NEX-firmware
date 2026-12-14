@@ -114,7 +114,10 @@ and it is the one thing that would have prevented both incidents above.
 
 ## Before any flash
 
-- [ ] Keep the **unmodified official package** on a separate stick (re-flashable baseline).
+- [ ] You have the **unmodified official package** (it is a re-download, not a one-off — the
+      value is in having it, not in which stick it is on).
+- [ ] You have decided whether to flash **stock first, then your build**, so the spare A/B side
+      holds known-good stock. This, not a spare stick, is what makes a UART rescue predictable.
 - [ ] Record current settings (EQ, camera, steering-wheel mapping) — an update can reset them.
 - [ ] Every offset re-derived from your own files ([`DERIVING.md`](DERIVING.md) §10).
 - [ ] All five integrity gates validated, and `md5(CUST_PIO.BIN)` free of `0x00` bytes.
