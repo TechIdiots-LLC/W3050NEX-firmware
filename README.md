@@ -9,7 +9,7 @@ how the device verifies an update — none of which Pioneer publishes.
 
 > ⚠️ **Flashing modified firmware can permanently brick the unit.** Read
 > [`docs/SAFETY.md`](docs/SAFETY.md) before doing anything with a real radio. One unit in this
-> project was bricked and recovered only over a soldered serial console; another was locked out of
+> project was bricked and recovered only over its on-board serial console; another was locked out of
 > its own setup flow by a one-byte cosmetic patch. Both incidents are documented.
 >
 > **Use at your own risk.** Everything here is provided as-is with no warranty (see

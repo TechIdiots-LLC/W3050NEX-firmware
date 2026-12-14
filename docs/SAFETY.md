@@ -5,8 +5,8 @@ vendor-supported recovery for modified firmware. Everything here is **at your ow
 solely responsible for your own hardware, and the authors are not liable for any damage, including
 a bricked unit.
 
-One unit in this project **was bricked** and recovered only by soldering to an on-board serial
-console. Another was **locked out of its own setup flow** by a cosmetic patch. Both are documented
+One unit in this project **was bricked** and recovered only by opening it up and talking to its
+on-board serial console. Another was **locked out of its own setup flow** by a cosmetic patch. Both are documented
 below, because both were avoidable.
 
 ## What has and hasn't been proven
