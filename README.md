@@ -81,10 +81,12 @@ this repo.
   5. **GEMINI partition-table MD5** for `spapp2` — in `repack.sh`.
 
   `tools/repack.sh` runs all of these in the correct order.
-- **Updates ping-pong between the two A/B sides.** The spare side holds whatever you flashed
-  *before* the current image, and the next flash overwrites it — it is not a permanent stock
-  fallback. See [`docs/FINDINGS.md`](docs/FINDINGS.md) "Which side does an update write?" for the
-  code-level verification, including why the update script's `*2` partition names are misleading.
+- **Flashing was observed to alternate between the two A/B sides**, so the spare side holds
+  whatever you flashed *before* the current image and the next flash overwrites it — it is **not**
+  a permanent stock fallback. The *mechanism* is unconfirmed: the package never sets the selector
+  and `uboot2` only reads it, so this rests on hardware observation rather than on code we could
+  read. See [`docs/FINDINGS.md`](docs/FINDINGS.md) "Which side does an update write?" for what was
+  and wasn't verified, including why the update script's `*2` partition names are misleading.
 - `/media/flash/nvm` (settings, and the "setup completed" flag) is **one partition shared by both
   sides**, is never touched by an update, and is **never auto-reformatted** on this unit. No power
   loss or failed mount can silently factory-reset it.

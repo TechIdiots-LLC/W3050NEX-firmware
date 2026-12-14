@@ -93,9 +93,10 @@ exact commands, and the watchdog workaround.
 
 Understand what the other side actually holds, because this is easy to get wrong:
 
-- **Updates ping-pong between the two sides.** The spare side holds whatever you flashed
-  **before** the current image — it is *not* a permanent factory-stock fallback, and your next
-  flash overwrites it.
+- **Do not assume the spare side is factory stock.** Flashing was observed to alternate, so it
+  holds whatever you flashed **before** the current image, and your next flash overwrites it. The
+  mechanism is unconfirmed (see [`FINDINGS.md`](FINDINGS.md)), but the conservative reading is the
+  one to act on.
 - To deliberately park stock on the spare side, flash **stock first, then your build** (two
   flashes). That is the only way to guarantee a stock side exists.
 - `uboot0a`, the primary bootloader, is never touched by any update.

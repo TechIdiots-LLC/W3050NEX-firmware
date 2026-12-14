@@ -61,16 +61,23 @@ working UI, your modified application booted.
 - **"Data check error" during "Reading…" (≈1 s, nothing flashes).** An integrity value is wrong —
   almost always `CUST_PIO.md5`, and most often a NUL byte in the digest. The unit is **untouched**;
   regenerate and retry. This failure is harmless.
-- **Flashes but won't boot.** Re-flash the **unmodified** package the same way; there is no
-  anti-rollback. If the unit won't reach the update menu at all, go to
-  [`RECOVERY.md`](RECOVERY.md) — the UART A/B side-flip is a verified recovery on this model.
+- **It still boots and reaches Settings.** You are fine — re-flash the **unmodified** package the
+  same way. There is no anti-rollback, so a correct stock re-flash undoes any build.
+- **Flashed, and now it won't boot — or boots but never reaches Settings.** You **cannot re-flash
+  your way out of this**: the update is launched from a menu you can no longer get to, and a stock
+  stick left in during a bootloop does nothing, because the bootloader does not scan USB for a
+  recovery image. There is no boot-retry fallback either — it loops rather than failing over. Go
+  to [`RECOVERY.md`](RECOVERY.md): the UART A/B side-flip is a verified recovery on this model, and
+  what it lands on is whatever is on the spare side (see "Which side did it write?" below).
 - **Stuck on a black screen after a factory reset.** This is the OK-button lockout, not a brick.
   See [`SAFETY.md`](SAFETY.md) risk 2 and [`RECOVERY.md`](RECOVERY.md).
 
 ## Which side did it write?
 
-Updates **ping-pong between the two A/B sides**, so after a flash the *other* side holds whatever
-you flashed before it. Two consequences worth planning around:
+Flashing was **observed to alternate between the two A/B sides**, so after a flash the *other*
+side holds whatever you flashed before it. The mechanism is unconfirmed — see
+[`FINDINGS.md`](FINDINGS.md) — but plan around the observation, because the alternative assumption
+is the one that loses you a fallback. Two consequences:
 
 - Your spare side is **not** a permanent factory-stock fallback, and the next flash overwrites it.
 - To park stock on the spare side on purpose, flash **stock first, then your build**. That is the
